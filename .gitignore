@@ -22,3 +22,4 @@ src-tauri/target/
 !.vscode/settings.json
 !.vscode/extensions.json
 !.vscode/launch.json
+.superpowers/
