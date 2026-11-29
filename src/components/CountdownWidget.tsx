@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Hourglass, Pause, Play, Plus, PartyPopper, X } from 'lucide-react';
 import { useCountdown } from '../hooks/useCountdown';
 import { formatClockShort } from '../utils/countdown';
@@ -10,6 +10,8 @@ interface CountdownWidgetProps {
   soundEnabled: boolean;
   expanded: boolean;
   onToggle: () => void;
+  /** 供课程表「跟随课程」等外部入口调用 startAt(label, targetTs) */
+  apiRef?: React.MutableRefObject<{ startAt: (label: string, targetTs: number) => void } | null>;
 }
 
 const PRESET_MINUTES = [15, 30, 45, 60];
@@ -46,8 +48,20 @@ export function CountdownWidget({
   soundEnabled,
   expanded,
   onToggle,
+  apiRef,
 }: CountdownWidgetProps) {
   const countdown = useCountdown({ nickname, notificationsEnabled, soundEnabled });
+
+  useEffect(() => {
+    if (apiRef) {
+      apiRef.current = { startAt: countdown.startAt };
+    }
+    return () => {
+      if (apiRef) {
+        apiRef.current = null;
+      }
+    };
+  }, [apiRef, countdown.startAt]);
 
   const now = new Date();
   const [targetHour, setTargetHour] = useState(Math.min(23, now.getHours() + 1));

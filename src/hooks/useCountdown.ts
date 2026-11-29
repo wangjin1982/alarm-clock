@@ -254,6 +254,18 @@ export function useCountdown({ soundEnabled, notificationsEnabled, nickname }: C
     beginPhase(label, computeTargetTimestamp(hour, minute));
   }, [beginPhase]);
 
+  /** 「跟随课程」：直接以课程下课时刻起表（FR-2） */
+  const startAt = useCallback((label: string, endsAt: number) => {
+    beginPhase(label, endsAt);
+  }, [beginPhase]);
+
+  // FR-2：倒计时进行中，标签页/窗口标题同步显示剩余时间，切走也瞟得到
+  useEffect(() => {
+    document.title = state.isRunning && state.endsAt
+      ? `${formatCountdown(getRemainingSeconds(state.endsAt))} · ${state.label}`
+      : 'Jinger 陪课工作台';
+  }, [state.isRunning, state.endsAt, state.label, state.timeLeft]);
+
   const pause = useCallback(() => {
     setState(prev => {
       if (!prev.isRunning) {
@@ -347,6 +359,7 @@ export function useCountdown({ soundEnabled, notificationsEnabled, nickname }: C
     progress,
     startWithDuration,
     startWithTargetTime,
+    startAt,
     pause,
     resume,
     extendMinutes,

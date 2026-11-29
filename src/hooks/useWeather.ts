@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
+import { detectNewRainSegment, humanizeRain, type HourPoint } from '../utils/humanizeRain';
+import { weatherCodeMap } from '../utils/weatherCodes';
 
 export interface WeatherData {
   city: string;
@@ -7,6 +9,97 @@ export interface WeatherData {
   humidity: number;
   windSpeed: number;
   icon: string;
+}
+
+/** 逐小时展示行（供天气卡"当前+未来5小时"） */
+export interface HourRow {
+  time: number;
+  clock: string;
+  icon: string;
+  temp: number;
+  precip: number;
+}
+
+export interface WeatherCache {
+  fetchedAt: number;
+  city: string;
+  weather: WeatherData;
+  hourly: HourRow[];
+  rainLine: string;
+}
+
+const HOURLY_CACHE_KEY = 'jinger.weather.cache';
+const RAIN_NOTIFIED_KEY = 'jinger.rain.notified';
+const FORECAST_HOURS = 6; // 当前 + 未来 5 小时
+
+/** Open-Meteo "YYYY-MM-DDTHH:mm"（timezone=auto，本地时区无 Z）→ 毫秒 */
+function parseLocalIso(iso: string): number {
+  return new Date(iso).getTime();
+}
+
+function buildHourRows(times: string[], temps: number[], precs: number[], codes: number[], now: number): HourRow[] {
+  const hourStart = new Date(now);
+  hourStart.setMinutes(0, 0, 0);
+  const from = hourStart.getTime();
+  const to = from + FORECAST_HOURS * 3600_000;
+
+  const rows: HourRow[] = [];
+  for (let i = 0; i < times.length; i++) {
+    const t = parseLocalIso(times[i]);
+    if (t < from || t >= to) {
+      continue;
+    }
+    const info = weatherCodeMap[codes[i]] ?? { description: '—', icon: '🌡️' };
+    rows.push({
+      time: t,
+      clock: i === 0 || t === from ? '现在' : `${new Date(t).getHours()}时`,
+      icon: info.icon,
+      temp: Math.round(temps[i]),
+      precip: precs[i],
+    });
+  }
+  return rows;
+}
+
+function readCache(): WeatherCache | null {
+  try {
+    const raw = localStorage.getItem(HOURLY_CACHE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as WeatherCache;
+    return parsed && typeof parsed.fetchedAt === 'number' && parsed.weather ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function pushRainNotification(hourly: HourPoint[], now: number): boolean {
+  if (!('Notification' in window) || Notification.permission !== 'granted') {
+    return false;
+  }
+
+  let prev: number | null = null;
+  try {
+    const saved = localStorage.getItem(RAIN_NOTIFIED_KEY);
+    prev = saved ? Number(saved) : null;
+  } catch {
+    prev = null;
+  }
+
+  const segmentStart = detectNewRainSegment(Number.isFinite(prev) ? prev : null, hourly, now);
+  if (segmentStart === null) {
+    return false;
+  }
+
+  const line = humanizeRain(hourly, now);
+  new Notification('下雨提醒', { body: line, icon: '/favicon.svg' });
+  try {
+    localStorage.setItem(RAIN_NOTIFIED_KEY, String(segmentStart));
+  } catch {
+    // 去重失败只影响下次通知时机
+  }
+  return true;
 }
 
 interface WeatherAlarm {
@@ -41,37 +134,6 @@ interface UseWeatherOptions {
   notificationsEnabled?: boolean;
   soundEnabled?: boolean;
 }
-
-const weatherCodeMap: Record<number, { description: string; icon: string }> = {
-  0: { description: '晴', icon: '☀️' },
-  1: { description: '多云', icon: '⛅' },
-  2: { description: '多云', icon: '⛅' },
-  3: { description: '阴', icon: '☁️' },
-  45: { description: '雾', icon: '🌫️' },
-  48: { description: '雾凇', icon: '🌫️' },
-  51: { description: '毛毛雨', icon: '🌧️' },
-  53: { description: '小雨', icon: '🌧️' },
-  55: { description: '中雨', icon: '🌧️' },
-  56: { description: '冻雨', icon: '🌨️' },
-  57: { description: '冻雨', icon: '🌨️' },
-  61: { description: '小雨', icon: '🌧️' },
-  63: { description: '中雨', icon: '🌧️' },
-  65: { description: '大雨', icon: '🌧️' },
-  66: { description: '冻雨', icon: '🌨️' },
-  67: { description: '冻雨', icon: '🌨️' },
-  71: { description: '小雪', icon: '❄️' },
-  73: { description: '中雪', icon: '❄️' },
-  75: { description: '大雪', icon: '❄️' },
-  77: { description: '雪粒', icon: '❄️' },
-  80: { description: '阵雨', icon: '🌦️' },
-  81: { description: '强阵雨', icon: '🌧️' },
-  82: { description: '暴雨', icon: '⛈️' },
-  85: { description: '阵雪', icon: '🌨️' },
-  86: { description: '强阵雪', icon: '🌨️' },
-  95: { description: '雷雨', icon: '⛈️' },
-  96: { description: '雷雨伴冰雹', icon: '⛈️' },
-  99: { description: '强雷雨', icon: '⛈️' },
-};
 
 const chineseCityPattern = /[\u4e00-\u9fff]/;
 const citySuffixPattern = /[市州盟地区县区旗]$/;
@@ -257,6 +319,36 @@ async function getWeatherData(lat: number, lon: number): Promise<WeatherData | n
   }
 }
 
+/** 逐小时数据：温度/降水概率/天气码（未来 6 小时窗口） */
+async function getHourlyData(lat: number, lon: number): Promise<{ rows: HourRow[]; points: HourPoint[] } | null> {
+  try {
+    const response = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,precipitation_probability,weather_code&forecast_days=2&timezone=auto`
+    );
+    if (!response.ok) {
+      throw new Error('获取逐小时数据失败');
+    }
+
+    const data = await response.json();
+    if (!data.hourly?.time) {
+      return null;
+    }
+
+    const now = Date.now();
+    const times: string[] = data.hourly.time;
+    const temps: number[] = data.hourly.temperature_2m ?? [];
+    const precs: number[] = data.hourly.precipitation_probability ?? [];
+    const codes: number[] = data.hourly.weather_code ?? [];
+
+    const rows = buildHourRows(times, temps, precs, codes, now);
+    const points: HourPoint[] = rows.map(r => ({ time: r.time, precip: r.precip }));
+    return { rows, points };
+  } catch (error) {
+    console.error('获取逐小时天气错误:', error);
+    return null;
+  }
+}
+
 export function useWeather({
   initialCity = '北京',
   coordinates = null,
@@ -272,6 +364,24 @@ export function useWeather({
     { id: '1', hour: 8, minute: 0, enabled: false, triggeredToday: false },
   ]);
 
+  const [hourlyRows, setHourlyRows] = useState<HourRow[]>([]);
+  const [rainLine, setRainLine] = useState('');
+  const [fromCache, setFromCache] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+
+  const applyCache = useCallback((): boolean => {
+    const cache = readCache();
+    if (!cache) {
+      return false;
+    }
+    setWeather(cache.weather);
+    setHourlyRows(cache.hourly ?? []);
+    setRainLine(cache.rainLine ?? '');
+    setFromCache(true);
+    setUpdatedAt(cache.fetchedAt);
+    return true;
+  }, []);
+
   const fetchWeather = useCallback(async (
     cityName: string,
     locationCoordinates: { lat: number; lon: number } | null = coordinates,
@@ -279,28 +389,34 @@ export function useWeather({
   ) => {
     setLoading(true);
     setError(null);
+    setFromCache(false);
 
     try {
+      let coords: { lat: number; lon: number } | null = null;
       let weatherData: WeatherData | null = null;
 
       if (locationCoordinates) {
-        weatherData = await getWeatherData(locationCoordinates.lat, locationCoordinates.lon);
+        coords = { lat: locationCoordinates.lat, lon: locationCoordinates.lon };
+        weatherData = await getWeatherData(coords.lat, coords.lon);
       } else {
-        const coords = await getCityCoordinates(cityName);
-        if (!coords) {
+        const geo = await getCityCoordinates(cityName);
+        if (!geo) {
           setError(`未找到城市“${cityName}”，请检查输入`);
+          applyCache();
           setLoading(false);
           return null;
         }
 
+        coords = { lat: geo.lat, lon: geo.lon };
         weatherData = await getWeatherData(coords.lat, coords.lon);
         if (weatherData) {
-          weatherData.city = coords.name;
+          weatherData.city = geo.name;
         }
       }
 
-      if (!weatherData) {
+      if (!weatherData || !coords) {
         setError('获取天气数据失败，请稍后重试');
+        applyCache();
         setLoading(false);
         return null;
       }
@@ -309,15 +425,44 @@ export function useWeather({
         weatherData.city = displayCityName || '当前位置';
       }
 
+      // 逐小时（当前 + 未来 5 小时）+ 人话提示；失败不影响当前天气展示
+      const hourly = await getHourlyData(coords.lat, coords.lon);
+      const points = hourly?.points ?? [];
+      const line = points.length > 0 ? humanizeRain(points, Date.now()) : '';
+      const fetchedAt = Date.now();
+
       setWeather(weatherData);
+      setHourlyRows(hourly?.rows ?? []);
+      setRainLine(line);
+      setUpdatedAt(fetchedAt);
       setLoading(false);
+
+      try {
+        const cache: WeatherCache = {
+          fetchedAt,
+          city: weatherData.city,
+          weather: weatherData,
+          hourly: hourly?.rows ?? [],
+          rainLine: line,
+        };
+        localStorage.setItem(HOURLY_CACHE_KEY, JSON.stringify(cache));
+      } catch {
+        // 存储不可用时跳过缓存
+      }
+
+      // 下雨临近通知：同一场雨只推一次
+      if (points.length > 0) {
+        pushRainNotification(points, Date.now());
+      }
+
       return weatherData;
     } catch {
       setError('网络错误，请检查网络连接');
+      applyCache(); // 断网降级：展示最近缓存（E-FR3-2）
       setLoading(false);
       return null;
     }
-  }, [coordinates]);
+  }, [coordinates, applyCache]);
 
   const speakWeather = useCallback((data: WeatherData) => {
     if (!soundEnabled || !('speechSynthesis' in window)) {
@@ -423,6 +568,10 @@ export function useWeather({
     loading,
     error,
     alarms,
+    hourlyRows,
+    rainLine,
+    fromCache,
+    updatedAt,
     fetchWeather,
     addAlarm,
     removeAlarm,

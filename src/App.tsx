@@ -1,18 +1,25 @@
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { Settings, X, GripHorizontal, Minus, User } from 'lucide-react';
 import { PomodoroTimer } from './components/PomodoroTimer';
 import { DigitalClock } from './components/DigitalClock';
 import { CountdownWidget } from './components/CountdownWidget';
+import { CoursesWidget } from './components/CoursesWidget';
 import { WeatherCard } from './components/WeatherCard';
 import type { WeatherSummary } from './components/WeatherCard';
+import { PlanWidget } from './components/PlanWidget';
+import { MusicWidget } from './components/MusicWidget';
+import { RouteWidget } from './components/RouteWidget';
 import { AlarmWidget } from './components/AlarmWidget';
 import { JingerLogo } from './components/JingerLogo';
 import { useSettings } from './hooks/useSettings';
 import { usePomodoro } from './hooks/usePomodoro';
+import { usePlan } from './hooks/usePlan';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isTauri } from '@tauri-apps/api/core';
 
-type SectionKey = 'pomodoro' | 'countdown' | 'weather' | 'alarm';
+type SectionKey = 'courses' | 'countdown' | 'weather' | 'pomodoro' | 'plan' | 'music' | 'route' | 'alarm';
+
+const SECTION_KEYS: SectionKey[] = ['courses', 'countdown', 'weather', 'pomodoro', 'plan', 'music', 'route', 'alarm'];
 
 const EXPANDED_SECTION_KEY = 'alarm-clock-expanded-section';
 
@@ -29,12 +36,11 @@ function App() {
   const { settings, loaded, updateSetting, toggleSetting } = useSettings();
 
   const [expandedSection, setExpandedSection] = useState<SectionKey | null>(() => {
-    const saved = localStorage.getItem(EXPANDED_SECTION_KEY);
-    return saved === 'pomodoro' || saved === 'countdown' || saved === 'weather' || saved === 'alarm'
-      ? saved
-      : null;
+    const saved = localStorage.getItem(EXPANDED_SECTION_KEY) as SectionKey | null;
+    return saved && SECTION_KEYS.includes(saved) ? saved : null;
   });
   const [weatherSummary, setWeatherSummary] = useState<WeatherSummary | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
 
   const toggleSection = useCallback((key: SectionKey) => {
     setExpandedSection(prev => {
@@ -48,6 +54,22 @@ function App() {
     notificationsEnabled: settings.notifications,
     nickname: settings.nickname,
   });
+  const plan = usePlan();
+  const countdownApiRef = useRef<{ startAt: (label: string, targetTs: number) => void } | null>(null);
+
+  // 番茄挂靠（FR-8）：每完成一轮专注，把 25 分钟累计到选中任务名下
+  const prevSessionsRef = useRef(pomodoro.completedSessions);
+  useEffect(() => {
+    const prev = prevSessionsRef.current;
+    prevSessionsRef.current = pomodoro.completedSessions;
+    if (!selectedTaskId || pomodoro.completedSessions <= prev) {
+      return;
+    }
+    const delta = pomodoro.completedSessions - prev;
+    for (let i = 0; i < delta; i++) {
+      plan.focus(selectedTaskId, 25);
+    }
+  }, [pomodoro.completedSessions, selectedTaskId, plan]);
 
   const getAppWindow = useCallback(async () => {
     if (isTauriEnv) {
@@ -178,6 +200,21 @@ function App() {
         <div className="flex flex-col gap-4">
           <DigitalClock weatherSummary={weatherSummary} />
 
+          <CoursesWidget
+            expanded={expandedSection === 'courses'}
+            onToggle={() => toggleSection('courses')}
+            onStartCountdown={(label, targetTs) => countdownApiRef.current?.startAt(label, targetTs)}
+          />
+
+          <CountdownWidget
+            nickname={settings.nickname}
+            notificationsEnabled={settings.notifications}
+            soundEnabled={settings.soundEnabled}
+            expanded={expandedSection === 'countdown'}
+            onToggle={() => toggleSection('countdown')}
+            apiRef={countdownApiRef}
+          />
+
           <PomodoroTimer
             mode={pomodoro.mode}
             formattedTime={pomodoro.formattedTime}
@@ -191,14 +228,6 @@ function App() {
             onToggle={() => toggleSection('pomodoro')}
           />
 
-          <CountdownWidget
-            nickname={settings.nickname}
-            notificationsEnabled={settings.notifications}
-            soundEnabled={settings.soundEnabled}
-            expanded={expandedSection === 'countdown'}
-            onToggle={() => toggleSection('countdown')}
-          />
-
           <WeatherCard
             nickname={settings.nickname}
             notificationsEnabled={settings.notifications}
@@ -206,6 +235,27 @@ function App() {
             expanded={expandedSection === 'weather'}
             onToggle={() => toggleSection('weather')}
             onSummaryChange={setWeatherSummary}
+          />
+
+          <PlanWidget
+            plan={plan.plan}
+            selectedTaskId={selectedTaskId}
+            onSelectTask={setSelectedTaskId}
+            onAdd={plan.add}
+            onToggle={plan.toggle}
+            onRemove={plan.remove}
+            expanded={expandedSection === 'plan'}
+            onToggleCard={() => toggleSection('plan')}
+          />
+
+          <MusicWidget
+            expanded={expandedSection === 'music'}
+            onToggle={() => toggleSection('music')}
+          />
+
+          <RouteWidget
+            expanded={expandedSection === 'route'}
+            onToggle={() => toggleSection('route')}
           />
 
           <AlarmWidget
