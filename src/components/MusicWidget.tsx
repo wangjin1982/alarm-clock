@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   Disc3,
   FolderOpen,
@@ -76,6 +76,13 @@ export function MusicWidget({ expanded, onToggle }: MusicWidgetProps) {
   const music = useMusic();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { provider, skin, playlistId, volume } = music.settings;
+
+  // 切到外链歌单源时停掉本地声源，防止两路同时响（review I-4）
+  useEffect(() => {
+    if (provider === 'iframe') {
+      music.pauseLocal();
+    }
+  }, [provider, music]);
 
   const lyricLines = music.current?.lyrics ?? [];
   const lineIdx = provider === 'local'

@@ -121,16 +121,26 @@ function App() {
     }
   }, [getAppWindow]);
 
+  const [confirmExit, setConfirmExit] = useState(false);
+
+  // 关闭防误触：第一次点红点显示内联确认条（4 秒后自动复位），再点才真正退出。
+  // 进行中的倒计时/番茄提醒会随进程退出而失效（04 §2 T 层、NFR-5）。
   const closeWindow = useCallback(async () => {
     try {
       const appWindow = await getAppWindow();
-      if (appWindow) {
-        await appWindow.destroy();
+      if (!appWindow) {
+        return;
       }
+      if (!confirmExit) {
+        setConfirmExit(true);
+        window.setTimeout(() => setConfirmExit(false), 4000);
+        return;
+      }
+      await appWindow.destroy();
     } catch (e) {
       console.error('关闭失败:', e);
     }
-  }, [getAppWindow]);
+  }, [getAppWindow, confirmExit]);
 
   const startDraggingWindow = useCallback(async () => {
     if (!isTauriEnv) {
@@ -163,11 +173,11 @@ function App() {
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 group">
             <>
-              <button 
-                onClick={closeWindow}
+              <button
+                onClick={() => void closeWindow()}
                 onMouseDown={stopDragPropagation}
                 className="w-3 h-3 rounded-full bg-[#ff5f57] border border-[#e0443e] hover:brightness-90 transition-all flex items-center justify-center group-hover:scale-110"
-                title="关闭"
+                title={confirmExit ? '再点一次确认退出' : '关闭'}
               >
                 <X size={8} className="opacity-0 group-hover:opacity-100 text-[#4d0000]" />
               </button>
@@ -374,7 +384,7 @@ function App() {
               <div className="pt-2 space-y-2">
                 <div className="flex items-center justify-between text-xs text-slate-500">
                   <span>版本</span>
-                  <span>v2.2.0</span>
+                  <span>网页版 dev（Jinger 陪课工作台）</span>
                 </div>
                 <div className="flex items-center justify-between text-xs text-slate-500">
                   <span>运行环境</span>

@@ -97,6 +97,7 @@ export function useCountdown({ soundEnabled, notificationsEnabled, nickname }: C
   const [state, setState] = useState<CountdownState>(() => hydrateState());
   const stateRef = useRef(state);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ringAttemptRef = useRef(0);
 
   useEffect(() => {
     stateRef.current = state;
@@ -190,6 +191,39 @@ export function useCountdown({ soundEnabled, notificationsEnabled, nickname }: C
     announceFinished(Date.now());
     markFinished(state.phaseId);
   }, [state.isRunning, state.timeLeft, state.phaseId, announceFinished, markFinished]);
+
+  // E-FR2-4：到点后响铃循环 + 渐强，直到用户点「知道了」（dismissFinished）确认才停。
+  // 原生链路（Tauri）由 Rust 端播报，此循环仅 web 路径；M4 桌面版如需循环由 Rust 侧实现。
+  useEffect(() => {
+    if (isTauri()) {
+      return;
+    }
+
+    if (!state.finished) {
+      ringAttemptRef.current = 0;
+      return;
+    }
+
+    const ring = () => {
+      ringAttemptRef.current += 1;
+      const audio = audioRef.current;
+      if (!audio) {
+        return;
+      }
+      audio.volume = Math.min(1, 0.5 + ringAttemptRef.current * 0.15);
+      playWebBeep(audio);
+    };
+
+    if (soundEnabled) {
+      ring();
+    }
+    const timer = window.setInterval(() => {
+      if (soundEnabled) {
+        ring();
+      }
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [state.finished, soundEnabled]);
 
   useEffect(() => {
     if (!isTauri() || !state.isRunning || !state.phaseId || !state.endsAt) {

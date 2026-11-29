@@ -132,6 +132,11 @@ export function useMusic() {
     setSettings(prev => ({ ...prev, ...patch }));
   }, []);
 
+  const tracksRef = useRef<Track[]>([]);
+  useEffect(() => {
+    tracksRef.current = tracks;
+  }, [tracks]);
+
   /** 选择本地音乐文件（可多选，附带同名 .lrc 会自动配对） */
   const loadFiles = useCallback(async (files: FileList | File[]) => {
     const all = Array.from(files);
@@ -149,7 +154,10 @@ export function useMusic() {
     if (loaded.length === 0) {
       return;
     }
-    setIndex(-1); // 复位旧曲
+    // 释放上一批 objectURL，避免换歌单累积 blob 内存（review I-3）
+    setIndex(-1); // 先停播并卸载旧 src，再回收
+    audioRef.current.removeAttribute('src');
+    tracksRef.current.forEach(t => URL.revokeObjectURL(t.url));
     setTracks(loaded);
     setIndex(0);
   }, []);
@@ -180,6 +188,11 @@ export function useMusic() {
     }
   }, [index, tracks.length]);
 
+  /** 直接暂停本地声源（切换到 iframe 源时用，防止两路声音叠加，review I-4） */
+  const pauseLocal = useCallback(() => {
+    audioRef.current.pause();
+  }, []);
+
   const next = useCallback(() => {
     setIndex(prev => (tracks.length > 0 ? (prev + 1) % tracks.length : prev));
   }, [tracks.length]);
@@ -201,6 +214,6 @@ export function useMusic() {
     settings, update,
     tracks, index, current,
     playing, currentTime, duration,
-    loadFiles, playIndex, toggle, next, prev, seek,
+    loadFiles, playIndex, toggle, pauseLocal, next, prev, seek,
   };
 }

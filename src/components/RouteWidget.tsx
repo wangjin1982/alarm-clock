@@ -77,6 +77,20 @@ export function RouteWidget({ expanded, onToggle }: RouteWidgetProps) {
                   <option key={p.id} value={p.id}>{p.name}（{TYPE_LABELS[p.type]}）</option>
                 ))}
               </select>
+              {side === 'from' && (
+                <button
+                  onClick={() => {
+                    const f = from?.id ?? '';
+                    const t = to?.id ?? '';
+                    setFromId(t);
+                    setToId(f);
+                  }}
+                  className="shrink-0 rounded-lg bg-white/10 px-2 py-2 text-xs text-slate-300 transition-colors hover:bg-white/20"
+                  title="去程/回程互换"
+                >
+                  ⇄
+                </button>
+              )}
             </div>
           );
         })}
