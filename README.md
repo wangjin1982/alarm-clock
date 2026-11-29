@@ -1,4 +1,7 @@
-# 桌面闹钟
+# Jinger 陪课工作台（原桌面闹钟）
+
+> **2026-11-29 起本项目演进为「Jinger 陪课工作台」**——把周末陪课等待的两小时变成可计划、可专注的时间（课程表 / 倒计时跟随课程 / 逐小时天气 / 步行路线 / 番茄钟 / 音乐三皮肤）。
+> 产品文档与开发计划见 [docs/workbench/README.md](docs/workbench/README.md)；演进起点 = git tag `workbench-baseline`。以下为原"桌面闹钟 v2.2.0"的说明（历史能力清单，逐步被工作台功能吸收）。
 
 一个跨平台（macOS / Windows）的桌面闹钟小工具，主打轻量常驻、桌面悬浮和自然语音提醒。项目使用 `React + TypeScript + Vite` 构建界面，外层通过 `Tauri 2` 封装为桌面应用。
 

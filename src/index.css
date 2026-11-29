@@ -112,6 +112,45 @@
   --scrollbar-thumb: rgba(147, 187, 248, 0.24);
 }
 
+/*
+ * Jinger 墨：陪课工作台默认主题。取自 Jinger Logo——纯中性黑（#0A0A0A）底 + 白字，
+ * 橙色点睛（#F97316，即 Logo 上 i 的橙点）由全局 tomato 强调色提供。
+ */
+[data-theme='jinger'] {
+  --c-slate-100: 245 245 245;
+  --c-slate-200: 229 229 229;
+  --c-slate-300: 212 212 212;
+  --c-slate-400: 163 163 163;
+  --c-slate-500: 115 115 115;
+  --c-slate-600: 82 82 82;
+  --c-slate-700: 51 51 51;
+  --c-slate-800: 31 31 31;
+  --c-slate-900: 10 10 10;
+  --text-base: #fafafa;
+  --panel-bg: rgba(255, 255, 255, 0.06);
+  --panel-border: rgba(255, 255, 255, 0.14);
+  --scrollbar-track: rgba(255, 255, 255, 0.08);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.20);
+}
+
+/* Jinger 纸：白底黑字的浅色版（Logo 反白），同为纯中性灰阶 */
+[data-theme='jinger-light'] {
+  --c-slate-100: 41 41 41;
+  --c-slate-200: 64 64 64;
+  --c-slate-300: 88 88 88;
+  --c-slate-400: 115 115 115;
+  --c-slate-500: 140 140 140;
+  --c-slate-600: 168 168 168;
+  --c-slate-700: 191 191 191;
+  --c-slate-800: 212 212 212;
+  --c-slate-900: 245 245 245;
+  --text-base: #171717;
+  --panel-bg: rgba(255, 255, 255, 0.72);
+  --panel-border: rgba(10, 10, 10, 0.08);
+  --scrollbar-track: rgba(10, 10, 10, 0.06);
+  --scrollbar-thumb: rgba(10, 10, 10, 0.18);
+}
+
 @layer base {
   * {
     @apply box-border;
@@ -148,7 +187,7 @@
 
   .timer-display {
     @apply text-6xl font-bold tracking-tight tabular-nums;
-    text-shadow: 0 4px 20px rgba(255, 107, 107, 0.5);
+    text-shadow: 0 4px 20px rgba(249, 115, 22, 0.45);
   }
 
   .progress-ring {
@@ -160,39 +199,49 @@
   }
 }
 
-/* 浅色皮肤（晨雾）下，白色半透明覆盖层改为深色半透明，保证对比度 */
-[data-theme='mist'] .bg-white\/5 {
+/* 浅色皮肤（晨雾 / Jinger 纸）下，白色半透明覆盖层改为深色半透明，保证对比度 */
+[data-theme='mist'] .bg-white\/5,
+[data-theme='jinger-light'] .bg-white\/5 {
   background-color: rgba(15, 23, 42, 0.04);
 }
 
-[data-theme='mist'] .bg-white\/10 {
+[data-theme='mist'] .bg-white\/10,
+[data-theme='jinger-light'] .bg-white\/10 {
   background-color: rgba(15, 23, 42, 0.07);
 }
 
-[data-theme='mist'] .hover\:bg-white\/20:hover {
+[data-theme='mist'] .hover\:bg-white\/20:hover,
+[data-theme='jinger-light'] .hover\:bg-white\/20:hover {
   background-color: rgba(15, 23, 42, 0.13);
 }
 
 /* 浅色皮肤下强调色文字加深，保证白底可读（仅覆盖文字色，渐变按钮背景不受影响） */
-[data-theme='mist'] .text-sky-300 {
+[data-theme='mist'] .text-sky-300,
+[data-theme='jinger-light'] .text-sky-300 {
   color: #0369a1;
 }
 
-[data-theme='mist'] .text-sky-400 {
+[data-theme='mist'] .text-sky-400,
+[data-theme='jinger-light'] .text-sky-400 {
   color: #075985;
 }
 
 [data-theme='mist'] .text-amber-300,
-[data-theme='mist'] .text-amber-200 {
+[data-theme='mist'] .text-amber-200,
+[data-theme='jinger-light'] .text-amber-300,
+[data-theme='jinger-light'] .text-amber-200 {
   color: #b45309;
 }
 
 [data-theme='mist'] .text-tomato,
-[data-theme='mist'] .text-tomato-light {
-  color: #dc2626;
+[data-theme='mist'] .text-tomato-light,
+[data-theme='jinger-light'] .text-tomato,
+[data-theme='jinger-light'] .text-tomato-light {
+  color: #c2410c;
 }
 
-[data-theme='mist'] .text-emerald-400 {
+[data-theme='mist'] .text-emerald-400,
+[data-theme='jinger-light'] .text-emerald-400 {
   color: #047857;
 }
 

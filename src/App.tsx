@@ -19,6 +19,8 @@ const EXPANDED_SECTION_KEY = 'alarm-clock-expanded-section';
 
 // 皮肤预览渐变（与 index.css 中各主题的实际配色对应）
 const THEME_OPTIONS: Array<{ id: string; name: string; preview: string }> = [
+  { id: 'jinger', name: 'Jinger 墨', preview: 'linear-gradient(135deg, #0a0a0a, #f97316)' },
+  { id: 'jinger-light', name: 'Jinger 纸', preview: 'linear-gradient(135deg, #ffffff, #f97316)' },
   { id: 'midnight', name: '深空', preview: 'linear-gradient(135deg, #0f172a, #334155)' },
   { id: 'forest', name: '森林', preview: 'linear-gradient(135deg, #0a1a13, #3e7a5a)' },
   { id: 'ocean', name: '深海', preview: 'linear-gradient(135deg, #071624, #2f6690)' },
@@ -289,7 +291,7 @@ function App() {
                   <Palette size={16} />
                   <span>皮肤</span>
                 </div>
-                <div className="grid grid-cols-6 gap-2">
+                <div className="grid grid-cols-4 gap-2">
                   {THEME_OPTIONS.map(theme => (
                     <button
                       key={theme.id}

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2.0.0",
-  "productName": "桌面闹钟",
+  "productName": "Jinger陪课工作台",
   "version": "2.2.0",
   "identifier": "com.alarmclock.desktop",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "桌面闹钟",
+        "title": "Jinger 陪课工作台",
         "width": 380,
         "height": 660,
         "minWidth": 360,

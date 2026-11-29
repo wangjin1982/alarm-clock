@@ -20,10 +20,12 @@ module.exports = {
           800: 'rgb(var(--c-slate-800) / <alpha-value>)',
           900: 'rgb(var(--c-slate-900) / <alpha-value>)',
         },
+        // Jinger 点睛橙（Logo 上 i 的橙点 #F97316）。键名 tomato 为历史遗留，
+        // 全局主按钮/强调文字均引用此色，各主题共享同一品牌橙
         tomato: {
-          light: '#ff7b7b',
-          DEFAULT: '#ff6b6b',
-          dark: '#e55555',
+          light: '#fb923c',
+          DEFAULT: '#f97316',
+          dark: '#ea580c',
         },
         sky: {
           light: '#74b9ff',
