@@ -8,7 +8,6 @@ import type { WeatherSummary } from './components/WeatherCard';
 import { AlarmWidget } from './components/AlarmWidget';
 import { JingerLogo } from './components/JingerLogo';
 import { useSettings } from './hooks/useSettings';
-import { Palette } from 'lucide-react';
 import { usePomodoro } from './hooks/usePomodoro';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isTauri } from '@tauri-apps/api/core';
@@ -17,18 +16,7 @@ type SectionKey = 'pomodoro' | 'countdown' | 'weather' | 'alarm';
 
 const EXPANDED_SECTION_KEY = 'alarm-clock-expanded-section';
 
-// 皮肤预览渐变（与 index.css 中各主题的实际配色对应）
-const THEME_OPTIONS: Array<{ id: string; name: string; preview: string }> = [
-  { id: 'jinger', name: 'Jinger 墨', preview: 'linear-gradient(135deg, #0a0a0a, #f97316)' },
-  { id: 'jinger-light', name: 'Jinger 纸', preview: 'linear-gradient(135deg, #ffffff, #f97316)' },
-  { id: 'midnight', name: '深空', preview: 'linear-gradient(135deg, #0f172a, #334155)' },
-  { id: 'forest', name: '森林', preview: 'linear-gradient(135deg, #0a1a13, #3e7a5a)' },
-  { id: 'ocean', name: '深海', preview: 'linear-gradient(135deg, #071624, #2f6690)' },
-  { id: 'sunset', name: '暮色', preview: 'linear-gradient(135deg, #1b1226, #7d4f96)' },
-  { id: 'mist', name: '晨雾', preview: 'linear-gradient(135deg, #dde3ea, #f8fafc)' },
-  { id: 'azure', name: '蔚蓝', preview: 'linear-gradient(135deg, #060e22, #2e6be4)' },
-];
-
+// 皮肤已收敛为唯一「晨雾白」（见 index.css :root），不再提供主题切换
 function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isTauriEnv] = useState(() => isTauri());
@@ -73,14 +61,6 @@ function App() {
       Notification.requestPermission();
     }
   }, []);
-
-  useEffect(() => {
-    if (settings.theme === 'midnight') {
-      delete document.documentElement.dataset.theme;
-    } else {
-      document.documentElement.dataset.theme = settings.theme;
-    }
-  }, [settings.theme]);
 
   const syncWindowState = useCallback(async () => {
     if (!isTauriEnv) {
@@ -280,36 +260,6 @@ function App() {
                   <p className="text-xs text-slate-500">
                     设置后，语音播报时会先称呼您
                   </p>
-                </div>
-              </div>
-
-              <div className="border-t border-white/10" />
-
-              {/* 皮肤 */}
-              <div className="space-y-3">
-                <div className="flex items-center gap-2 text-sm text-slate-400 mb-2">
-                  <Palette size={16} />
-                  <span>皮肤</span>
-                </div>
-                <div className="grid grid-cols-4 gap-2">
-                  {THEME_OPTIONS.map(theme => (
-                    <button
-                      key={theme.id}
-                      onClick={() => updateSetting('theme', theme.id)}
-                      className={`flex flex-col items-center gap-1.5 rounded-xl px-1 py-2 transition-all ${
-                        settings.theme === theme.id
-                          ? 'bg-white/10 ring-2 ring-sky-400'
-                          : 'hover:bg-white/5'
-                      }`}
-                      title={theme.name}
-                    >
-                      <span
-                        className="h-8 w-8 rounded-full border border-white/20 shadow-inner"
-                        style={{ background: theme.preview }}
-                      />
-                      <span className="text-[11px] text-slate-300">{theme.name}</span>
-                    </button>
-                  ))}
                 </div>
               </div>
 

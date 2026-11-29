@@ -5,18 +5,13 @@ export interface Settings {
   notifications: boolean;
   soundEnabled: boolean;
   alwaysOnTop: boolean;
-  theme: string;
 };
-
-export const THEME_IDS = ['jinger', 'jinger-light', 'midnight', 'forest', 'ocean', 'sunset', 'mist', 'azure'] as const;
-export type ThemeId = (typeof THEME_IDS)[number];
 
 const defaultSettings: Settings = {
   nickname: '',
   notifications: true,
   soundEnabled: true,
   alwaysOnTop: false,
-  theme: 'jinger',
 }
 
 export function useSettings() {
@@ -30,14 +25,8 @@ export function useSettings() {
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
-          const merged = { ...defaultSettings, ...parsed };
-          // 主题值需校验，防止 localStorage 被改出非法值
-          setSettings({
-            ...merged,
-            theme: (THEME_IDS as readonly string[]).includes(merged.theme)
-              ? merged.theme
-              : defaultSettings.theme,
-          });
+          // 旧版本存档里的 theme 键在此处被自然丢弃（皮肤已收敛为唯一晨雾白）
+          setSettings({ ...defaultSettings, ...parsed });
         } catch {
           // 解析失败使用默认值
         }
