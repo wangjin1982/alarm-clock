@@ -297,7 +297,7 @@ export function useCountdown({ soundEnabled, notificationsEnabled, nickname }: C
   useEffect(() => {
     document.title = state.isRunning && state.endsAt
       ? `${formatCountdown(getRemainingSeconds(state.endsAt))} · ${state.label}`
-      : 'Jinger 陪课工作台';
+      : '滴答滴';
   }, [state.isRunning, state.endsAt, state.label, state.timeLeft]);
 
   const pause = useCallback(() => {
