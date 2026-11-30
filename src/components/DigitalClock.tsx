@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { WeatherSummary } from './WeatherCard';
+import type { WeatherSummary } from './details/WeatherDetail';
 
 const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
 

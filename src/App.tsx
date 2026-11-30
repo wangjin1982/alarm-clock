@@ -1,29 +1,46 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import { Settings, X, GripHorizontal, Minus, User, PanelRightClose, PanelRightOpen } from 'lucide-react';
-import { PomodoroTimer } from './components/PomodoroTimer';
+import {
+  Settings, X, GripHorizontal, Minus, User, PanelRightClose, PanelRightOpen,
+  CalendarDays, Hourglass, Brain, Cloud, ListTodo, BellRing, Footprints, Disc3,
+} from 'lucide-react';
 import { DigitalClock } from './components/DigitalClock';
-import { CountdownWidget } from './components/CountdownWidget';
-import { CoursesWidget } from './components/CoursesWidget';
-import { WeatherCard } from './components/WeatherCard';
-import type { WeatherSummary } from './components/WeatherCard';
-import { PlanWidget } from './components/PlanWidget';
+import { FeatureRow } from './components/FeatureRow';
+import { CoursesDetail } from './components/details/CoursesDetail';
+import { CountdownDetail } from './components/details/CountdownDetail';
+import { PomodoroDetail } from './components/details/PomodoroDetail';
+import { WeatherDetail } from './components/details/WeatherDetail';
+import type { WeatherSummary } from './components/details/WeatherDetail';
+import { PlanDetail } from './components/details/PlanDetail';
+import { AlarmDetail } from './components/details/AlarmDetail';
 import { MusicPane } from './components/MusicPane';
 import { RoutePane } from './components/RoutePane';
-import { AlarmWidget } from './components/AlarmWidget';
 import { JingerLogo } from './components/JingerLogo';
 import { useSettings } from './hooks/useSettings';
 import { usePomodoro } from './hooks/usePomodoro';
 import { usePlan } from './hooks/usePlan';
+import { useCourses } from './hooks/useCourses';
+import { useCountdown } from './hooks/useCountdown';
+import { courseEndTarget, matchToday, sortToday } from './utils/courses';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isTauri } from '@tauri-apps/api/core';
 
-type SectionKey = 'courses' | 'countdown' | 'weather' | 'pomodoro' | 'plan' | 'alarm';
+// IA：左列=简约功能清单，右侧=所选功能的详情大面板（用户拍板 2026-11-30）
+type FeatureId = 'courses' | 'countdown' | 'pomodoro' | 'weather' | 'plan' | 'alarm' | 'music' | 'route';
 
-const SECTION_KEYS: SectionKey[] = ['courses', 'countdown', 'weather', 'pomodoro', 'plan', 'alarm'];
+const FEATURE_IDS: FeatureId[] = ['courses', 'countdown', 'pomodoro', 'weather', 'plan', 'alarm', 'music', 'route'];
 
-type RightTab = 'music' | 'route';
+const FEATURE_TABS: Array<{ id: FeatureId; label: string }> = [
+  { id: 'courses', label: '📚 课程表' },
+  { id: 'countdown', label: '⏳ 倒计时' },
+  { id: 'pomodoro', label: '🍅 番茄钟' },
+  { id: 'weather', label: '🌤 天气' },
+  { id: 'plan', label: '📝 本次计划' },
+  { id: 'alarm', label: '⏰ 闹钟' },
+  { id: 'music', label: '🎵 音乐区' },
+  { id: 'route', label: '🚶 路线区' },
+];
 
-const EXPANDED_SECTION_KEY = 'alarm-clock-expanded-section';
+const ACTIVE_FEATURE_KEY = 'jinger.activefeature';
 
 // 皮肤已收敛为唯一「晨雾白」（见 index.css :root），不再提供主题切换
 function App() {
@@ -37,15 +54,12 @@ function App() {
   }, [isTauriEnv]);
   const { settings, loaded, updateSetting, toggleSetting } = useSettings();
 
-  const [expandedSection, setExpandedSection] = useState<SectionKey | null>(() => {
-    const saved = localStorage.getItem(EXPANDED_SECTION_KEY) as SectionKey | null;
-    return saved && SECTION_KEYS.includes(saved) ? saved : null;
+  const [activeFeature, setActiveFeature] = useState<FeatureId>(() => {
+    const saved = localStorage.getItem(ACTIVE_FEATURE_KEY) as FeatureId | null;
+    return saved && FEATURE_IDS.includes(saved) ? saved : 'courses';
   });
   const [weatherSummary, setWeatherSummary] = useState<WeatherSummary | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  const [rightTab, setRightTab] = useState<RightTab>(() =>
-    localStorage.getItem('jinger.righttab') === 'route' ? 'route' : 'music',
-  );
   // 右区可收合（用户拍板 2026-11-30）：默认收起，点开显示、再点收起。
   // 收起用 display:none 而非卸载——外链歌单/本地音乐继续播放不受影响。
   const [rightOpen, setRightOpen] = useState(() => localStorage.getItem('jinger.rightopen') === '1');
@@ -62,29 +76,28 @@ function App() {
     });
   }, []);
 
-  const switchRightTab = useCallback((tab: RightTab) => {
-    setRightTab(tab);
+  const openFeature = useCallback((id: FeatureId) => {
+    setActiveFeature(id);
+    setRightOpen(true);
     try {
-      localStorage.setItem('jinger.righttab', tab);
+      localStorage.setItem(ACTIVE_FEATURE_KEY, id);
     } catch {
       // 存储不可用时仅本次会话生效
     }
   }, []);
 
-  const toggleSection = useCallback((key: SectionKey) => {
-    setExpandedSection(prev => {
-      const next = prev === key ? null : key;
-      localStorage.setItem(EXPANDED_SECTION_KEY, next ?? '');
-      return next;
-    });
-  }, []);
   const pomodoro = usePomodoro({
     soundEnabled: settings.soundEnabled,
     notificationsEnabled: settings.notifications,
     nickname: settings.nickname,
   });
   const plan = usePlan();
-  const countdownApiRef = useRef<{ startAt: (label: string, targetTs: number) => void } | null>(null);
+  const courses = useCourses();
+  const countdown = useCountdown({
+    nickname: settings.nickname,
+    notificationsEnabled: settings.notifications,
+    soundEnabled: settings.soundEnabled,
+  });
 
   // 番茄挂靠（FR-8）：每完成一轮专注，把 25 分钟累计到选中任务名下
   const prevSessionsRef = useRef(pomodoro.completedSessions);
@@ -188,6 +201,32 @@ function App() {
     event.stopPropagation();
   }, []);
 
+  // 左列清单实时摘要
+  const nowTs = Date.now();
+  const todaySorted = useMemo(
+    () => sortToday(courses.courses.filter(c => matchToday(c, new Date(nowTs)))),
+    [courses.courses, nowTs],
+  );
+  const nextCourse = todaySorted.find(c => courseEndTarget(c, nowTs) !== null);
+  const courseSummary = todaySorted.length === 0
+    ? '今天没有课'
+    : nextCourse
+      ? `${nextCourse.start} ${nextCourse.name}`
+      : '今日课已结束';
+  const countdownSummary = countdown.finished
+    ? '时间到了！'
+    : countdown.timeLeft > 0
+      ? `${countdown.formattedTime}${countdown.isRunning ? '' : ' · 已暂停'}`
+      : '未开始';
+  const pomodoroSummary = `${pomodoro.formattedTime} · ${pomodoro.isRunning ? (pomodoro.mode === 'work' ? '专注中' : '休息中') : '待命'}`;
+  const weatherRowSummary = weatherSummary
+    ? `${weatherSummary.icon} ${weatherSummary.temperature}° ${weatherSummary.city}`
+    : '定位中…';
+  const planDone = plan.plan.items.filter(i => i.done).length;
+  const planSummary = plan.plan.items.length > 0
+    ? `${planDone}/${plan.plan.items.length} 完成`
+    : '这两小时做什么？';
+
   if (!loaded) {
     return <div className="flex items-center justify-center h-full text-slate-400">加载中...</div>;
   }
@@ -249,61 +288,15 @@ function App() {
         <div className="flex flex-col gap-4">
           <DigitalClock weatherSummary={weatherSummary} />
 
-          <CoursesWidget
-            expanded={expandedSection === 'courses'}
-            onToggle={() => toggleSection('courses')}
-            onStartCountdown={(label, targetTs) => countdownApiRef.current?.startAt(label, targetTs)}
-          />
-
-          <CountdownWidget
-            nickname={settings.nickname}
-            notificationsEnabled={settings.notifications}
-            soundEnabled={settings.soundEnabled}
-            expanded={expandedSection === 'countdown'}
-            onToggle={() => toggleSection('countdown')}
-            apiRef={countdownApiRef}
-          />
-
-          <PomodoroTimer
-            mode={pomodoro.mode}
-            formattedTime={pomodoro.formattedTime}
-            isRunning={pomodoro.isRunning}
-            progress={pomodoro.progress}
-            start={pomodoro.start}
-            pause={pomodoro.pause}
-            reset={pomodoro.reset}
-            skip={pomodoro.skip}
-            expanded={expandedSection === 'pomodoro'}
-            onToggle={() => toggleSection('pomodoro')}
-          />
-
-          <WeatherCard
-            nickname={settings.nickname}
-            notificationsEnabled={settings.notifications}
-            soundEnabled={settings.soundEnabled}
-            expanded={expandedSection === 'weather'}
-            onToggle={() => toggleSection('weather')}
-            onSummaryChange={setWeatherSummary}
-          />
-
-          <PlanWidget
-            plan={plan.plan}
-            selectedTaskId={selectedTaskId}
-            onSelectTask={setSelectedTaskId}
-            onAdd={plan.add}
-            onToggle={plan.toggle}
-            onRemove={plan.remove}
-            expanded={expandedSection === 'plan'}
-            onToggleCard={() => toggleSection('plan')}
-          />
-
-          <AlarmWidget
-            nickname={settings.nickname}
-            notificationsEnabled={settings.notifications}
-            soundEnabled={settings.soundEnabled}
-            expanded={expandedSection === 'alarm'}
-            onToggle={() => toggleSection('alarm')}
-          />
+          <p className="px-1 pt-1 text-[11px] uppercase tracking-[0.2em] text-slate-500">功能清单</p>
+          <FeatureRow icon={<CalendarDays size={18} />} title="课程表" summary={courseSummary} active={activeFeature === 'courses'} onClick={() => openFeature('courses')} />
+          <FeatureRow icon={<Hourglass size={18} />} title="倒计时" summary={countdownSummary} active={activeFeature === 'countdown'} onClick={() => openFeature('countdown')} />
+          <FeatureRow icon={<Brain size={18} />} title="番茄钟" summary={pomodoroSummary} active={activeFeature === 'pomodoro'} onClick={() => openFeature('pomodoro')} />
+          <FeatureRow icon={<Cloud size={18} />} title="天气" summary={weatherRowSummary} active={activeFeature === 'weather'} onClick={() => openFeature('weather')} />
+          <FeatureRow icon={<ListTodo size={18} />} title="本次计划" summary={planSummary} active={activeFeature === 'plan'} onClick={() => openFeature('plan')} />
+          <FeatureRow icon={<BellRing size={18} />} title="闹钟" summary="定时提醒" active={activeFeature === 'alarm'} onClick={() => openFeature('alarm')} />
+          <FeatureRow icon={<Disc3 size={18} />} title="音乐区" summary="黑胶 · 歌词 · 进度" active={activeFeature === 'music'} onClick={() => openFeature('music')} />
+          <FeatureRow icon={<Footprints size={18} />} title="路线区" summary="陪课动线导航" active={activeFeature === 'route'} onClick={() => openFeature('route')} />
         </div>
       </div>
 
@@ -316,18 +309,15 @@ function App() {
       </div>
       </div>
 
-      {/* 右区：音乐 / 路线 双标签；可收合（display:none 保持播放不断） */}
+      {/* 右区：功能详情面板——标签切换、八视图常驻（切走不停播、倒计时不丢状态）；可收合（display:none 保持播放不断） */}
       <div className={`${rightOpen ? 'flex' : 'hidden'} h-full min-w-0 flex-1 flex-col gap-3`}>
-        <div className="flex gap-2">
-          {([
-            { id: 'music' as RightTab, label: '🎵 音乐区' },
-            { id: 'route' as RightTab, label: '🚶 路线区' },
-          ]).map(tab => (
+        <div className="flex gap-2 overflow-x-auto">
+          {FEATURE_TABS.map(tab => (
             <button
               key={tab.id}
-              onClick={() => switchRightTab(tab.id)}
-              className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
-                rightTab === tab.id
+              onClick={() => openFeature(tab.id)}
+              className={`shrink-0 rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
+                activeFeature === tab.id
                   ? 'bg-tomato/20 text-tomato ring-1 ring-tomato/30'
                   : 'bg-white/5 text-slate-400 hover:bg-white/10'
               }`}
@@ -336,7 +326,62 @@ function App() {
             </button>
           ))}
         </div>
-        {rightTab === 'music' ? <MusicPane /> : <RoutePane />}
+        <div className="relative min-h-0 flex-1">
+          {FEATURE_IDS.map(id => (
+            <div key={id} className={id === activeFeature ? 'absolute inset-0 flex' : 'hidden'}>
+              {id === 'courses' && (
+                <CoursesDetail
+                  courses={courses.courses}
+                  add={courses.add}
+                  update={courses.update}
+                  remove={courses.remove}
+                  onStartCountdown={(label, targetTs) => countdown.startAt(label, targetTs)}
+                />
+              )}
+              {id === 'countdown' && <CountdownDetail countdown={countdown} />}
+              {id === 'pomodoro' && (
+                <PomodoroDetail
+                  mode={pomodoro.mode}
+                  formattedTime={pomodoro.formattedTime}
+                  isRunning={pomodoro.isRunning}
+                  progress={pomodoro.progress}
+                  start={pomodoro.start}
+                  pause={pomodoro.pause}
+                  reset={pomodoro.reset}
+                  skip={pomodoro.skip}
+                  completedSessions={pomodoro.completedSessions}
+                />
+              )}
+              {id === 'weather' && (
+                <WeatherDetail
+                  nickname={settings.nickname}
+                  notificationsEnabled={settings.notifications}
+                  soundEnabled={settings.soundEnabled}
+                  onSummaryChange={setWeatherSummary}
+                />
+              )}
+              {id === 'plan' && (
+                <PlanDetail
+                  plan={plan.plan}
+                  selectedTaskId={selectedTaskId}
+                  onSelectTask={setSelectedTaskId}
+                  onAdd={plan.add}
+                  onToggle={plan.toggle}
+                  onRemove={plan.remove}
+                />
+              )}
+              {id === 'alarm' && (
+                <AlarmDetail
+                  nickname={settings.nickname}
+                  notificationsEnabled={settings.notifications}
+                  soundEnabled={settings.soundEnabled}
+                />
+              )}
+              {id === 'music' && <MusicPane />}
+              {id === 'route' && <RoutePane />}
+            </div>
+          ))}
+        </div>
       </div>
 
       {isSettingsOpen && (
