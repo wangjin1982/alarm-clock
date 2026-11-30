@@ -131,6 +131,14 @@ export function WeatherDetail({
                 湿度 {weather.humidity}% · 风速 {weather.windSpeed}m/s
               </div>
             </div>
+
+            {/* 激励金句：卡片右侧，右对齐加粗 */}
+            <div className="ml-auto shrink-0 self-center text-right">
+              <p className="max-w-sm text-sm font-semibold leading-relaxed text-slate-300" style={{ fontFamily: "'Microsoft YaHei', '微软雅黑', sans-serif" }}>
+                {quote.text}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-500" style={{ fontFamily: "'Microsoft YaHei', '微软雅黑', sans-serif" }}>—— {quote.author}</p>
+            </div>
           </div>
         ) : (
           <div className="flex items-center justify-center gap-2 rounded-2xl bg-white/5 p-8 text-sm text-slate-500">
@@ -218,13 +226,7 @@ export function WeatherDetail({
           </button>
         </div>
 
-        {/* 激励金句（积极心理学）：每天一句，右下角对齐 */}
-        <div className="mt-auto flex flex-col items-end pt-6">
-          <p className="max-w-md text-right text-sm leading-relaxed text-slate-400">
-            {quote.text}
-          </p>
-          <p className="mt-1.5 text-[11px] text-slate-500">—— {quote.author}</p>
-        </div>
+        {/* 激励金句已移至当前天气卡片右侧 */}
       </div>
     </div>
   );
