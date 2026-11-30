@@ -77,6 +77,26 @@ interface IpCityResult {
   countryCode: string | null;
 }
 
+// 坐标 → 城市名（逆地理编码）：系统定位只给经纬度，用免费客户端接口反查真实城市
+async function reverseGeocodeCity(lat: number, lon: number): Promise<string | null> {
+  try {
+    const response = await fetch(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=zh`,
+    );
+    if (!response.ok) {
+      return null;
+    }
+    const data = (await response.json()) as {
+      city?: string;
+      locality?: string;
+      principalSubdivision?: string;
+    };
+    return data.city || data.locality || data.principalSubdivision || null;
+  } catch {
+    return null;
+  }
+}
+
 async function getCityByIP(): Promise<IpCityResult | null> {
   try {
     const response = await fetch('https://ipwho.is/', {
@@ -337,8 +357,13 @@ export function useLocation() {
     const ipCityTrusted = ipResult?.countryCode === 'CN';
 
     if (systemLocation.coordinates) {
+      // 系统定位只给经纬度 → 反查真实城市名（失败再退 IP 城市 / "当前位置"）
+      const reverseCity = systemLocation.city ?? await reverseGeocodeCity(
+        systemLocation.coordinates.lat,
+        systemLocation.coordinates.lon,
+      );
       setLocation({
-        city: systemLocation.city ?? (ipCityTrusted ? ipCity : null) ?? '当前位置',
+        city: reverseCity ?? (ipCityTrusted ? ipCity : null) ?? '当前位置',
         coordinates: systemLocation.coordinates,
         loading: false,
         error: null,
