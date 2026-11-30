@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import { Settings, X, GripHorizontal, Minus, User } from 'lucide-react';
+import { Settings, X, GripHorizontal, Minus, User, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { PomodoroTimer } from './components/PomodoroTimer';
 import { DigitalClock } from './components/DigitalClock';
 import { CountdownWidget } from './components/CountdownWidget';
@@ -46,6 +46,21 @@ function App() {
   const [rightTab, setRightTab] = useState<RightTab>(() =>
     localStorage.getItem('jinger.righttab') === 'route' ? 'route' : 'music',
   );
+  // 右区可收合（用户拍板 2026-11-30）：默认收起，点开显示、再点收起。
+  // 收起用 display:none 而非卸载——外链歌单/本地音乐继续播放不受影响。
+  const [rightOpen, setRightOpen] = useState(() => localStorage.getItem('jinger.rightopen') === '1');
+
+  const toggleRightOpen = useCallback(() => {
+    setRightOpen(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('jinger.rightopen', next ? '1' : '0');
+      } catch {
+        // 存储不可用时仅本次会话生效
+      }
+      return next;
+    });
+  }, []);
 
   const switchRightTab = useCallback((tab: RightTab) => {
     setRightTab(tab);
@@ -212,7 +227,15 @@ function App() {
 
         <div className="flex items-center justify-end gap-2">
           <JingerLogo compact />
-          <button 
+          <button
+            className="p-2 rounded-lg hover:bg-white/10 transition-colors text-slate-400"
+            onClick={toggleRightOpen}
+            onMouseDown={stopDragPropagation}
+            title={rightOpen ? '收起右侧区' : '展开右侧区（音乐/路线）'}
+          >
+            {rightOpen ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
+          </button>
+          <button
             className="p-2 rounded-lg hover:bg-white/10 transition-colors text-slate-400"
             onClick={() => setIsSettingsOpen(!isSettingsOpen)}
             onMouseDown={stopDragPropagation}
@@ -293,8 +316,8 @@ function App() {
       </div>
       </div>
 
-      {/* 右区：音乐 / 路线 双标签（用户拍板 2026-11-30——两者都在右侧大区域展示） */}
-      <div className="flex h-full min-w-0 flex-1 flex-col gap-3">
+      {/* 右区：音乐 / 路线 双标签；可收合（display:none 保持播放不断） */}
+      <div className={`${rightOpen ? 'flex' : 'hidden'} h-full min-w-0 flex-1 flex-col gap-3`}>
         <div className="flex gap-2">
           {([
             { id: 'music' as RightTab, label: '🎵 音乐区' },
