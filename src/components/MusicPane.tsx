@@ -230,10 +230,7 @@ export function MusicPane({ className = '' }: MusicPaneProps) {
               height={130}
             />
           ) : (
-            <p className="rounded-xl bg-white/5 px-3 py-3 text-xs leading-relaxed text-slate-500">
-              打开网易云音乐网页版 → 复制歌单页网址里的数字 ID 粘贴到这里即可免登录播放；
-              要看真实进度/逐行歌词/VIP 歌曲，切到「网易云账号」扫码登录。
-            </p>
+            <p className="rounded-xl bg-white/5 px-3 py-3 text-xs text-slate-500">粘贴歌单页网址里的数字 ID</p>
           )}
         </div>
       )}
@@ -297,12 +294,7 @@ export function MusicPane({ className = '' }: MusicPaneProps) {
                 </button>
               )}
               {music.qr && <p className="text-xs text-slate-400">{music.qr.message}</p>}
-              {music.neteaseNote && <p className="max-w-md text-center text-[11px] text-tomato">{music.neteaseNote}</p>}
-              <p className="max-w-sm text-center text-[11px] leading-relaxed text-slate-500">
-                登录经本地小服务完成，cookie 只存在本机浏览器（仅个人自用）。
-                VIP 歌曲需你的账号本身有 VIP；版权受限的歌会提示跳过。
-              </p>
-            </div>
+              {music.neteaseNote && <p className="max-w-md text-center text-[11px] text-tomato">{music.neteaseNote}</p>}            </div>
           ) : (
             <div className="space-y-2">
               <div className="flex items-center justify-between rounded-xl bg-white/5 px-3 py-2.5">

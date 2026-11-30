@@ -66,7 +66,6 @@ export function CountdownDetail({ countdown }: CountdownDetailProps) {
               <PartyPopper size={18} />
               <span>{countdown.label}时间到了</span>
             </div>
-            <p className="text-xs text-slate-400">正在循环提醒，点下方按钮停止</p>
             <button
               onClick={countdown.dismissFinished}
               className="rounded-lg bg-amber-400/20 px-6 py-2 text-sm text-amber-200 transition-colors hover:bg-amber-400/30"
@@ -128,11 +127,7 @@ export function CountdownDetail({ countdown }: CountdownDetailProps) {
               >
                 <X size={17} />
               </button>
-            </div>
-            <p className="text-center text-[11px] text-slate-500">
-              切到别的标签页也没关系——页面标题一直显示剩余时间。
-            </p>
-          </div>
+            </div>          </div>
         ) : (
           <div className="mx-auto w-full max-w-md space-y-4">
             <div className="flex items-center gap-2">
@@ -141,10 +136,10 @@ export function CountdownDetail({ countdown }: CountdownDetailProps) {
                 value={countdown.label}
                 onChange={(event) => countdown.setLabel(event.target.value)}
                 maxLength={10}
-                placeholder="下课"
+                placeholder="事项名称"
                 className="w-28 rounded-lg bg-white/10 px-3 py-2.5 text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400/50"
               />
-              <span className="text-xs text-slate-500">事项名称，例如：下课 / 接孩子</span>
+              
             </div>
 
             <div className="flex items-center gap-2">
@@ -178,10 +173,6 @@ export function CountdownDetail({ countdown }: CountdownDetailProps) {
                 </button>
               ))}
             </div>
-
-            <p className="text-center text-[11px] text-slate-500">
-              课程卡上的「⏱ 下课倒计时」会直接帮你起表，不用手设时间。
-            </p>
           </div>
         )}
       </div>

@@ -108,20 +108,14 @@ export function RoutePane({ className = '' }: RoutePaneProps) {
         >
           <Navigation size={15} />
           打开高德步行导航{from && to && from.id !== to.id ? `（${from.name} → ${to.name}）` : ''}
-        </button>
-        <p className="text-[11px] leading-relaxed text-slate-500">
-          下课前 10 分钟查「咖啡屋 → 上课点」，点 ⇄ 一键换向。
-          填入高德 Key 后这里会升级为站内地图：周边咖啡屋按步行时间排序、直接看路线详情。
-        </p>
-      </div>
+        </button>      </div>
 
       {/* 地点库 */}
       <div className="mt-4 flex min-h-0 flex-1 flex-col">
         <p className="mb-1.5 text-[11px] uppercase tracking-[0.2em] text-slate-500">常用地点</p>
         {places.length === 0 ? (
           <p className="rounded-xl bg-white/5 px-4 py-4 text-sm leading-relaxed text-slate-500">
-            添加「上课点 / 咖啡屋 / 家」三类地点——查路线就不用每次翻地图了。
-            建议：上课点填琴行名，咖啡屋填你常去的那家。
+            暂无地点
           </p>
         ) : (
           <div className="grid min-h-0 grid-cols-2 gap-2 overflow-y-auto pr-1">

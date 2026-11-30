@@ -40,22 +40,18 @@ export function PlanDetail({
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-slate-200">
           <ListTodo size={20} className="text-tomato" />
-          <span className="font-medium">本次计划</span>
+          <span className="font-medium">待办项</span>
           <span className="text-xs text-slate-500">
             {plan.items.length === 0
-              ? '这两小时要做什么？'
-              : `${doneCount}/${plan.items.length} 完成 · 累计专注 ${fmtMin(totalMin)}`}
+              ? ''
+              : `${doneCount}/${plan.items.length} 完成 · 专注 ${fmtMin(totalMin)}`}
           </span>
         </div>
       </div>
 
       <div className="mt-4 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
         {plan.items.length === 0 && (
-          <p className="rounded-2xl bg-white/5 px-4 py-5 text-sm leading-relaxed text-slate-500">
-            出门前写下这两小时要做的 ≤3 件事（如"改简历 / 写周报 / 回邮件"），
-            完成打勾；点 ▶ 把专注番茄挂到某件事上，看每件事实际花了多少分钟。
-            <br />明天自动清空——它是"这两小时"的清单，不是长期待办。
-          </p>
+          <p className="rounded-2xl bg-white/5 px-4 py-5 text-sm text-slate-500">暂无待办</p>
         )}
         {plan.items.map(item => (
           <div
@@ -100,7 +96,7 @@ export function PlanDetail({
 
         {plan.items.length >= 3 && (
           <p className="text-xs text-slate-500">
-            两小时装不下太多——超过 3 件事容易啥都做不完。
+            已超过 3 件
           </p>
         )}
       </div>
@@ -111,7 +107,7 @@ export function PlanDetail({
           value={text}
           onChange={e => setText(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && submit()}
-          placeholder="添加一件事，回车确认"
+          placeholder="添加待办"
           maxLength={30}
           className="min-w-0 flex-1 rounded-lg bg-white/10 px-3 py-2.5 text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-tomato/50"
         />
@@ -123,12 +119,6 @@ export function PlanDetail({
         >
           <Plus size={15} />
         </button>
-      </div>
-      {selectedTaskId && (
-        <p className="mt-2 text-xs text-tomato">
-          番茄已挂靠该任务：每完成一个 25 分钟专注，自动累计到它名下。
-        </p>
-      )}
-    </div>
+      </div>    </div>
   );
 }

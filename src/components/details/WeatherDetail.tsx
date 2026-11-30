@@ -213,11 +213,7 @@ export function WeatherDetail({
           >
             使用
           </button>
-        </div>
-        <p className="text-[11px] text-slate-500">
-          手动城市会记住，点右上角定位按钮可恢复自动定位；每 30 分钟自动刷新。
-        </p>
-      </div>
+        </div>      </div>
     </div>
   );
 }

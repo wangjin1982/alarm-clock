@@ -34,7 +34,7 @@ export function AlarmDetail({ nickname, notificationsEnabled, soundEnabled }: Al
       <div className="mt-4 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
         {alarms.length === 0 && (
           <p className="rounded-2xl bg-white/5 px-4 py-5 text-sm text-slate-500">
-            还没有闹钟。适合固定时刻的提醒（如"每天 7:50 出门"）；临时的倒计时请用「倒计时」。
+            还没有闹钟
           </p>
         )}
         {alarms.map(alarm => (

@@ -27,14 +27,14 @@ import { isTauri } from '@tauri-apps/api/core';
 // IA：左列=简约功能清单，右侧=所选功能的详情大面板（用户拍板 2026-11-30）
 type FeatureId = 'courses' | 'countdown' | 'pomodoro' | 'weather' | 'plan' | 'alarm' | 'music' | 'route';
 
-const FEATURE_IDS: FeatureId[] = ['courses', 'countdown', 'pomodoro', 'weather', 'plan', 'alarm', 'music', 'route'];
+const FEATURE_IDS: FeatureId[] = ['weather', 'countdown', 'pomodoro', 'courses', 'plan', 'alarm', 'music', 'route'];
 
 const FEATURE_TABS: Array<{ id: FeatureId; label: string }> = [
-  { id: 'courses', label: '📚 课程表' },
+  { id: 'weather', label: '🌤 天气' },
   { id: 'countdown', label: '⏳ 倒计时' },
   { id: 'pomodoro', label: '🍅 番茄钟' },
-  { id: 'weather', label: '🌤 天气' },
-  { id: 'plan', label: '📝 本次计划' },
+  { id: 'courses', label: '📚 课程表' },
+  { id: 'plan', label: '📝 待办项' },
   { id: 'alarm', label: '⏰ 闹钟' },
   { id: 'music', label: '🎵 音乐区' },
   { id: 'route', label: '🚶 路线区' },
@@ -56,7 +56,7 @@ function App() {
 
   const [activeFeature, setActiveFeature] = useState<FeatureId>(() => {
     const saved = localStorage.getItem(ACTIVE_FEATURE_KEY) as FeatureId | null;
-    return saved && FEATURE_IDS.includes(saved) ? saved : 'courses';
+    return saved && FEATURE_IDS.includes(saved) ? saved : 'weather';
   });
   const [weatherSummary, setWeatherSummary] = useState<WeatherSummary | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -79,15 +79,8 @@ function App() {
     });
   }, [persistRightOpen]);
 
-  // 点击左列功能项：未选中 → 选中并展开；再点同一项 → 收起右侧（用户拍板 2026-11-30）
+  // 点击左列功能项：选中并展开右侧详情（不再做点击收缩——用户拍板 2026-11-30）
   const openFeature = useCallback((id: FeatureId) => {
-    if (id === activeFeature) {
-      setRightOpen(prev => {
-        persistRightOpen(!prev);
-        return !prev;
-      });
-      return;
-    }
     setActiveFeature(id);
     setRightOpen(true);
     persistRightOpen(true);
@@ -96,7 +89,7 @@ function App() {
     } catch {
       // 存储不可用时仅本次会话生效
     }
-  }, [activeFeature, persistRightOpen]);
+  }, [persistRightOpen]);
 
   const pomodoro = usePomodoro({
     soundEnabled: settings.soundEnabled,
@@ -237,7 +230,7 @@ function App() {
   const planDone = plan.plan.items.filter(i => i.done).length;
   const planSummary = plan.plan.items.length > 0
     ? `${planDone}/${plan.plan.items.length} 完成`
-    : '这两小时做什么？';
+    : undefined;
 
   if (!loaded) {
     return <div className="flex items-center justify-center h-full text-slate-400">加载中...</div>;
@@ -300,15 +293,14 @@ function App() {
         <div className="flex flex-col gap-4">
           <DigitalClock weatherSummary={weatherSummary} />
 
-          <p className="px-1 pt-1 text-[11px] uppercase tracking-[0.2em] text-slate-500">功能清单</p>
-          <FeatureRow icon={<CalendarDays size={18} />} title="课程表" summary={courseSummary} active={activeFeature === 'courses'} onClick={() => openFeature('courses')} />
+          <FeatureRow icon={<Cloud size={18} />} title="天气" summary={weatherRowSummary} active={activeFeature === 'weather'} onClick={() => openFeature('weather')} />
           <FeatureRow icon={<Hourglass size={18} />} title="倒计时" summary={countdownSummary} active={activeFeature === 'countdown'} onClick={() => openFeature('countdown')} />
           <FeatureRow icon={<Brain size={18} />} title="番茄钟" summary={pomodoroSummary} active={activeFeature === 'pomodoro'} onClick={() => openFeature('pomodoro')} />
-          <FeatureRow icon={<Cloud size={18} />} title="天气" summary={weatherRowSummary} active={activeFeature === 'weather'} onClick={() => openFeature('weather')} />
-          <FeatureRow icon={<ListTodo size={18} />} title="本次计划" summary={planSummary} active={activeFeature === 'plan'} onClick={() => openFeature('plan')} />
-          <FeatureRow icon={<BellRing size={18} />} title="闹钟" summary="定时提醒" active={activeFeature === 'alarm'} onClick={() => openFeature('alarm')} />
-          <FeatureRow icon={<Disc3 size={18} />} title="音乐区" summary="黑胶 · 歌词 · 进度" active={activeFeature === 'music'} onClick={() => openFeature('music')} />
-          <FeatureRow icon={<Footprints size={18} />} title="路线区" summary="陪课动线导航" active={activeFeature === 'route'} onClick={() => openFeature('route')} />
+          <FeatureRow icon={<CalendarDays size={18} />} title="课程表" summary={courseSummary} active={activeFeature === 'courses'} onClick={() => openFeature('courses')} />
+          <FeatureRow icon={<ListTodo size={18} />} title="待办项" summary={planSummary} active={activeFeature === 'plan'} onClick={() => openFeature('plan')} />
+          <FeatureRow icon={<BellRing size={18} />} title="闹钟" active={activeFeature === 'alarm'} onClick={() => openFeature('alarm')} />
+          <FeatureRow icon={<Disc3 size={18} />} title="音乐区" active={activeFeature === 'music'} onClick={() => openFeature('music')} />
+          <FeatureRow icon={<Footprints size={18} />} title="路线区" active={activeFeature === 'route'} onClick={() => openFeature('route')} />
         </div>
       </div>
 

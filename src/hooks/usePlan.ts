@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { addItem, bindFocus, newPlan, rollOver, toggleItem, removeItem, type Plan } from '../utils/plan';
 import { getTodayKey } from '../utils/date';
 
+// 待办项（FR-8）：会话级清单——存 sessionStorage，进程/页面关闭即自动清空（用户拍板 2026-11-30）
 const STORAGE_KEY = 'jinger.plan';
 
 function load(): Plan {
@@ -10,7 +11,7 @@ function load(): Plan {
   }
 
   try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Plan | null;
+    const parsed = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? 'null') as Plan | null;
     if (parsed && typeof parsed.date === 'string' && Array.isArray(parsed.items)) {
       return parsed;
     }
@@ -25,7 +26,7 @@ export function usePlan() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(plan));
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(plan));
     } catch {
       // 存储不可用时保持内存态
     }

@@ -249,7 +249,7 @@ export function CoursesDetail({ courses, add, update, remove, onStartCountdown }
           <p className="text-[11px] uppercase tracking-[0.2em] text-slate-500">今天</p>
           {todayCourses.length === 0 ? (
             <p className="rounded-xl bg-white/5 px-3 py-3 text-sm text-slate-500">
-              今天没有课。周末出门前看一眼这里，课和时间心里有数。
+              今天没有课
             </p>
           ) : (
             todayCourses.map(renderRow)
@@ -260,7 +260,7 @@ export function CoursesDetail({ courses, add, update, remove, onStartCountdown }
           <p className="text-[11px] uppercase tracking-[0.2em] text-slate-500">本周</p>
           {weekly.filter(({ list }) => list.length > 0).length === 0 ? (
             <p className="rounded-xl bg-white/5 px-3 py-3 text-sm text-slate-500">
-              还没有课程，点右上角 + 添加
+              暂无课程
             </p>
           ) : (
             weekly

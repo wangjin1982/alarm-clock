@@ -143,7 +143,7 @@ export function PomodoroDetail({
       </div>
 
       <div className="mt-3 text-center text-xs text-slate-500">
-        {mode === 'work' ? '25分钟专注工作，保持高效' : mode === 'break' ? '5分钟休息，放松身心' : '点「开始专注」；可在「本次计划」里挂靠任务统计专注分钟'}
+        {mode === 'work' ? '25 分钟专注' : mode === 'break' ? '5 分钟休息' : ''}
       </div>
 
       <style>{`
