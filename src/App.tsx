@@ -8,7 +8,7 @@ import { WeatherCard } from './components/WeatherCard';
 import type { WeatherSummary } from './components/WeatherCard';
 import { PlanWidget } from './components/PlanWidget';
 import { MusicPane } from './components/MusicPane';
-import { RouteWidget } from './components/RouteWidget';
+import { RoutePane } from './components/RoutePane';
 import { AlarmWidget } from './components/AlarmWidget';
 import { JingerLogo } from './components/JingerLogo';
 import { useSettings } from './hooks/useSettings';
@@ -17,9 +17,11 @@ import { usePlan } from './hooks/usePlan';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isTauri } from '@tauri-apps/api/core';
 
-type SectionKey = 'courses' | 'countdown' | 'weather' | 'pomodoro' | 'plan' | 'route' | 'alarm';
+type SectionKey = 'courses' | 'countdown' | 'weather' | 'pomodoro' | 'plan' | 'alarm';
 
-const SECTION_KEYS: SectionKey[] = ['courses', 'countdown', 'weather', 'pomodoro', 'plan', 'route', 'alarm'];
+const SECTION_KEYS: SectionKey[] = ['courses', 'countdown', 'weather', 'pomodoro', 'plan', 'alarm'];
+
+type RightTab = 'music' | 'route';
 
 const EXPANDED_SECTION_KEY = 'alarm-clock-expanded-section';
 
@@ -41,6 +43,18 @@ function App() {
   });
   const [weatherSummary, setWeatherSummary] = useState<WeatherSummary | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [rightTab, setRightTab] = useState<RightTab>(() =>
+    localStorage.getItem('jinger.righttab') === 'route' ? 'route' : 'music',
+  );
+
+  const switchRightTab = useCallback((tab: RightTab) => {
+    setRightTab(tab);
+    try {
+      localStorage.setItem('jinger.righttab', tab);
+    } catch {
+      // 存储不可用时仅本次会话生效
+    }
+  }, []);
 
   const toggleSection = useCallback((key: SectionKey) => {
     setExpandedSection(prev => {
@@ -260,11 +274,6 @@ function App() {
             onToggleCard={() => toggleSection('plan')}
           />
 
-          <RouteWidget
-            expanded={expandedSection === 'route'}
-            onToggle={() => toggleSection('route')}
-          />
-
           <AlarmWidget
             nickname={settings.nickname}
             notificationsEnabled={settings.notifications}
@@ -284,7 +293,28 @@ function App() {
       </div>
       </div>
 
-      <MusicPane />
+      {/* 右区：音乐 / 路线 双标签（用户拍板 2026-11-30——两者都在右侧大区域展示） */}
+      <div className="flex h-full min-w-0 flex-1 flex-col gap-3">
+        <div className="flex gap-2">
+          {([
+            { id: 'music' as RightTab, label: '🎵 音乐区' },
+            { id: 'route' as RightTab, label: '🚶 路线区' },
+          ]).map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => switchRightTab(tab.id)}
+              className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
+                rightTab === tab.id
+                  ? 'bg-tomato/20 text-tomato ring-1 ring-tomato/30'
+                  : 'bg-white/5 text-slate-400 hover:bg-white/10'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+        {rightTab === 'music' ? <MusicPane /> : <RoutePane />}
+      </div>
 
       {isSettingsOpen && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
