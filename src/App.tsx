@@ -233,8 +233,8 @@ function App() {
 
   return (
     <div className="flex h-full w-full select-none gap-4 p-4">
-      {/* 左列：功能清单（窗口一半宽，用户拍板 2026-11-30），剩余全部给右侧详情面板 */}
-      <div className="flex h-full w-1/2 min-w-[360px] shrink-0 flex-col">
+      {/* 左列：功能清单（宽:右区 = 1:2，用户拍板 2026-11-30） */}
+      <div className="flex h-full w-1/3 min-w-[360px] shrink-0 flex-col">
       <div
         className="mb-3 flex items-center justify-between rounded-2xl bg-white/5 px-3 py-2 transition-colors cursor-move"
         data-tauri-drag-region
