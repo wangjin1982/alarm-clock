@@ -7,7 +7,7 @@ import { CoursesWidget } from './components/CoursesWidget';
 import { WeatherCard } from './components/WeatherCard';
 import type { WeatherSummary } from './components/WeatherCard';
 import { PlanWidget } from './components/PlanWidget';
-import { MusicWidget } from './components/MusicWidget';
+import { MusicPane } from './components/MusicPane';
 import { RouteWidget } from './components/RouteWidget';
 import { AlarmWidget } from './components/AlarmWidget';
 import { JingerLogo } from './components/JingerLogo';
@@ -17,9 +17,9 @@ import { usePlan } from './hooks/usePlan';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isTauri } from '@tauri-apps/api/core';
 
-type SectionKey = 'courses' | 'countdown' | 'weather' | 'pomodoro' | 'plan' | 'music' | 'route' | 'alarm';
+type SectionKey = 'courses' | 'countdown' | 'weather' | 'pomodoro' | 'plan' | 'route' | 'alarm';
 
-const SECTION_KEYS: SectionKey[] = ['courses', 'countdown', 'weather', 'pomodoro', 'plan', 'music', 'route', 'alarm'];
+const SECTION_KEYS: SectionKey[] = ['courses', 'countdown', 'weather', 'pomodoro', 'plan', 'route', 'alarm'];
 
 const EXPANDED_SECTION_KEY = 'alarm-clock-expanded-section';
 
@@ -164,7 +164,9 @@ function App() {
   }
 
   return (
-    <div className="relative w-full h-full flex flex-col p-4 select-none">
+    <div className="flex h-full w-full select-none gap-4 p-4">
+      {/* 左列：工作卡（紧凑）；右侧整块留给音乐区（用户拍板 2026-11-30） */}
+      <div className="flex h-full w-[400px] shrink-0 flex-col">
       <div
         className="mb-3 flex items-center justify-between rounded-2xl bg-white/5 px-3 py-2 transition-colors cursor-move"
         data-tauri-drag-region
@@ -258,11 +260,6 @@ function App() {
             onToggleCard={() => toggleSection('plan')}
           />
 
-          <MusicWidget
-            expanded={expandedSection === 'music'}
-            onToggle={() => toggleSection('music')}
-          />
-
           <RouteWidget
             expanded={expandedSection === 'route'}
             onToggle={() => toggleSection('route')}
@@ -278,13 +275,16 @@ function App() {
         </div>
       </div>
 
-      <div 
-        className="absolute bottom-2 left-1/2 -translate-x-1/2 text-slate-500 cursor-move"
+      <div
+        className="mb-1 mt-auto self-center text-slate-500 cursor-move"
         data-tauri-drag-region
         onMouseDown={() => void startDraggingWindow()}
       >
         <GripHorizontal size={20} />
       </div>
+      </div>
+
+      <MusicPane />
 
       {isSettingsOpen && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
