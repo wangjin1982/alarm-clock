@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Cloud, MapPin, RefreshCw, Volume2, Loader2, LocateFixed, PenLine } from 'lucide-react';
 import { useWeather } from '../../hooks/useWeather';
 import { useLocation } from '../../hooks/useLocation';
+import { pickQuote } from '../../utils/quotes';
+import { getTodayKey } from '../../utils/date';
 
 // 天气详情（右侧大面板）：当前 + 未来5小时逐小时 + 人话提示 + 缓存降级 + 手动城市。
 // hooks 留在本组件内（定位/轮询副作用自包含），摘要经 onSummaryChange 报给左列。
@@ -30,6 +32,7 @@ export function WeatherDetail({
 }: WeatherDetailProps) {
   const location = useLocation();
   const [cityInput, setCityInput] = useState('');
+  const quote = pickQuote(getTodayKey());
   const { weather, loading, error, hourlyRows, rainLine, fromCache, updatedAt, fetchWeather, speakWeather } = useWeather({
     initialCity: location.city,
     coordinates: location.coordinates,
@@ -213,7 +216,16 @@ export function WeatherDetail({
           >
             使用
           </button>
-        </div>      </div>
+        </div>
+
+        {/* 激励金句（积极心理学）：每天一句，右下角对齐 */}
+        <div className="mt-auto flex flex-col items-end pt-6">
+          <p className="max-w-md text-right text-sm leading-relaxed text-slate-400">
+            {quote.text}
+          </p>
+          <p className="mt-1.5 text-[11px] text-slate-500">—— {quote.author}</p>
+        </div>
+      </div>
     </div>
   );
 }
