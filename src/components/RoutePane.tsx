@@ -68,7 +68,7 @@ export function RoutePane({ className = '' }: RoutePaneProps) {
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-slate-200">
           <Footprints size={20} className="text-tomato" />
-          <span className="font-medium">步行路线</span>
+          <span className="font-medium">查地图</span>
           <span className="text-xs text-slate-500">
             {from && to
               ? `${from.name} → ${to.name}`

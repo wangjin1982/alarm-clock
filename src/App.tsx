@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   Settings, X, GripHorizontal, Minus, User, PanelRightClose, PanelRightOpen,
-  CalendarDays, Hourglass, Brain, Cloud, ListTodo, BellRing, Footprints, Disc3,
+  CalendarDays, Hourglass, Brain, Cloud, ListTodo, BellRing, Footprints, Disc3, Trash2,
 } from 'lucide-react';
 import { DigitalClock } from './components/DigitalClock';
 import { FeatureRow } from './components/FeatureRow';
@@ -27,17 +27,17 @@ import { isTauri } from '@tauri-apps/api/core';
 // IA：左列=简约功能清单，右侧=所选功能的详情大面板（用户拍板 2026-11-30）
 type FeatureId = 'courses' | 'countdown' | 'pomodoro' | 'weather' | 'plan' | 'alarm' | 'music' | 'route';
 
-const FEATURE_IDS: FeatureId[] = ['weather', 'countdown', 'pomodoro', 'courses', 'plan', 'alarm', 'music', 'route'];
+const FEATURE_IDS: FeatureId[] = ['weather', 'alarm', 'countdown', 'pomodoro', 'courses', 'plan', 'music', 'route'];
 
 const FEATURE_TABS: Array<{ id: FeatureId; label: string }> = [
   { id: 'weather', label: '🌤 天气' },
+  { id: 'alarm', label: '⏰ 闹钟' },
   { id: 'countdown', label: '⏳ 倒计时' },
   { id: 'pomodoro', label: '🍅 番茄钟' },
   { id: 'courses', label: '📚 课程表' },
   { id: 'plan', label: '📝 待办项' },
-  { id: 'alarm', label: '⏰ 闹钟' },
   { id: 'music', label: '🎵 音乐区' },
-  { id: 'route', label: '🚶 路线区' },
+  { id: 'route', label: '🗺 查地图' },
 ];
 
 const ACTIVE_FEATURE_KEY = 'jinger.activefeature';
@@ -60,6 +60,12 @@ function App() {
   });
   const [weatherSummary, setWeatherSummary] = useState<WeatherSummary | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  // 周期课程（设置抽屉里管理每周固定课表）
+  const [pcName, setPcName] = useState('');
+  const [pcStart, setPcStart] = useState('17:00');
+  const [pcEnd, setPcEnd] = useState('18:00');
+  const [pcWeekday, setPcWeekday] = useState<number[]>([6]);
+  const [pcErrors, setPcErrors] = useState<string[]>([]);
   // 右区可收合（用户拍板 2026-11-30）：默认收起，点开显示、再点收起。
   // 收起用 display:none 而非卸载——外链歌单/本地音乐继续播放不受影响。
   const [rightOpen, setRightOpen] = useState(() => localStorage.getItem('jinger.rightopen') === '1');
@@ -206,6 +212,18 @@ function App() {
     event.stopPropagation();
   }, []);
 
+  const periodicCourses = courses.courses.filter(c => !c.date);
+
+  const addPeriodicCourse = useCallback(() => {
+    const errs = courses.add({ name: pcName, weekday: pcWeekday, start: pcStart, end: pcEnd, place: '' });
+    if (errs && errs.length > 0) {
+      setPcErrors(errs);
+      return;
+    }
+    setPcName('');
+    setPcErrors([]);
+  }, [courses, pcName, pcStart, pcEnd, pcWeekday]);
+
   // 左列清单实时摘要
   const nowTs = Date.now();
   const todaySorted = useMemo(
@@ -291,16 +309,16 @@ function App() {
 
       <div className="flex-1 overflow-y-auto scrollbar-thin">
         <div className="flex flex-col gap-4">
-          <DigitalClock weatherSummary={weatherSummary} />
+          <DigitalClock />
 
           <FeatureRow icon={<Cloud size={18} />} title="天气" summary={weatherRowSummary} active={activeFeature === 'weather'} onClick={() => openFeature('weather')} />
+          <FeatureRow icon={<BellRing size={18} />} title="闹钟" active={activeFeature === 'alarm'} onClick={() => openFeature('alarm')} />
           <FeatureRow icon={<Hourglass size={18} />} title="倒计时" summary={countdownSummary} active={activeFeature === 'countdown'} onClick={() => openFeature('countdown')} />
           <FeatureRow icon={<Brain size={18} />} title="番茄钟" summary={pomodoroSummary} active={activeFeature === 'pomodoro'} onClick={() => openFeature('pomodoro')} />
           <FeatureRow icon={<CalendarDays size={18} />} title="课程表" summary={courseSummary} active={activeFeature === 'courses'} onClick={() => openFeature('courses')} />
           <FeatureRow icon={<ListTodo size={18} />} title="待办项" summary={planSummary} active={activeFeature === 'plan'} onClick={() => openFeature('plan')} />
-          <FeatureRow icon={<BellRing size={18} />} title="闹钟" active={activeFeature === 'alarm'} onClick={() => openFeature('alarm')} />
           <FeatureRow icon={<Disc3 size={18} />} title="音乐区" active={activeFeature === 'music'} onClick={() => openFeature('music')} />
-          <FeatureRow icon={<Footprints size={18} />} title="路线区" active={activeFeature === 'route'} onClick={() => openFeature('route')} />
+          <FeatureRow icon={<Footprints size={18} />} title="查地图" active={activeFeature === 'route'} onClick={() => openFeature('route')} />
         </div>
       </div>
 
@@ -504,6 +522,75 @@ function App() {
                   lbs.amap.com → 控制台 → 应用管理 → 创建应用 → 添加 Key（平台选 Web端 JS API）。
                   两个值填好后，路线区自动升级为站内地图。
                 </p>
+              </div>
+
+              {/* 周期课程（每周固定课表） */}
+              <div className="space-y-2">
+                <label className="text-sm text-slate-300">周期课程（每周固定课表）</label>
+                {periodicCourses.length > 0 && (
+                  <div className="space-y-1">
+                    {periodicCourses.map(c => (
+                      <div key={c.id} className="flex items-center gap-2 rounded-lg bg-white/5 px-3 py-2">
+                        <span className="min-w-0 flex-1 truncate text-sm">{c.name}</span>
+                        <span className="shrink-0 text-xs tabular-nums text-slate-400">{c.start}-{c.end}</span>
+                        <button
+                          onClick={() => courses.remove(c.id)}
+                          className="shrink-0 rounded p-1 text-slate-400 hover:text-red-400"
+                          title="删除"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={pcName}
+                    onChange={e => setPcName(e.target.value)}
+                    placeholder="课名"
+                    maxLength={20}
+                    className="min-w-0 flex-1 rounded-lg bg-white/10 px-2 py-2 text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-tomato/50"
+                  />
+                  <input
+                    type="time"
+                    value={pcStart}
+                    onChange={e => setPcStart(e.target.value)}
+                    className="w-[86px] shrink-0 rounded-lg bg-white/10 px-1 py-2 text-xs tabular-nums focus:outline-none"
+                  />
+                  <input
+                    type="time"
+                    value={pcEnd}
+                    onChange={e => setPcEnd(e.target.value)}
+                    className="w-[86px] shrink-0 rounded-lg bg-white/10 px-1 py-2 text-xs tabular-nums focus:outline-none"
+                  />
+                </div>
+                <div className="flex gap-1">
+                  {['日', '一', '二', '三', '四', '五', '六'].map((label, wd) => (
+                    <button
+                      key={wd}
+                      onClick={() => setPcWeekday(prev => prev.includes(wd) ? prev.filter(w => w !== wd) : [...prev, wd])}
+                      className={`flex-1 rounded-lg py-1.5 text-xs transition-colors ${
+                        pcWeekday.includes(wd) ? 'bg-tomato/25 text-tomato' : 'bg-white/10 text-slate-400 hover:bg-white/20'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {pcErrors.length > 0 && (
+                  <p className="text-[11px] text-tomato">
+                    {pcErrors.map(code => code === 'name' ? '请填写课名' : code === 'endBeforeStart' ? '结束需晚于开始' : code).join('；')}
+                  </p>
+                )}
+                <button
+                  onClick={addPeriodicCourse}
+                  disabled={!pcName.trim()}
+                  className="w-full rounded-lg bg-white/10 py-2 text-sm text-slate-300 transition-colors hover:bg-white/20 disabled:opacity-40"
+                >
+                  添加周期课程
+                </button>
               </div>
               {/* 关于 */}
               <div className="pt-2 space-y-2">

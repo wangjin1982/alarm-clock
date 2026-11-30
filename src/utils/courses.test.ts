@@ -20,6 +20,7 @@ const course = (over: Partial<Course> = {}): Course => ({
   end: '12:00',
   place: '',
   note: '',
+  date: undefined,
   ...over,
 });
 
@@ -52,8 +53,8 @@ describe('validateCourse', () => {
     expect(validateCourse(course({ name: '  ' }))).toContain('name');
   });
 
-  test('至少选择一个上课日', () => {
-    expect(validateCourse(course({ weekday: [] }))).toContain('weekday');
+  test('周期/临时二选一：无星期且无日期 → 提示补日期', () => {
+    expect(validateCourse(course({ weekday: [], date: '' }))).toContain('dateFormat');
   });
 
   test('时间格式非法', () => {
@@ -84,6 +85,31 @@ describe('sortToday', () => {
       course({ id: 'c', start: '10:00' }),
     ]);
     expect(sorted.map(c => c.id)).toEqual(['a', 'c', 'b']);
+  });
+});
+
+describe('临时课程（单次日期）', () => {
+  test('date 命中当天才匹配', () => {
+    const temp = course({ weekday: [], date: '2026-11-30' });
+    const MONDAY = new Date(2026, 10, 30); // 2026-11-30 周一
+    expect(matchToday(temp, MONDAY)).toBe(true);
+    expect(matchToday(temp, SATURDAY)).toBe(false);
+  });
+
+  test('date 为空回落 weekday 逻辑', () => {
+    expect(matchToday(course({ weekday: [6] }), SATURDAY)).toBe(true);
+  });
+
+  test('单次课程校验：需要合法日期', () => {
+    expect(validateCourse(course({ weekday: [], date: '2026-11-30' }))).toEqual([]);
+    expect(validateCourse(course({ weekday: [], date: '2026/11/30' }))).toContain('dateFormat');
+    expect(validateCourse(course({ weekday: [], date: '' }))).toContain('dateFormat');
+  });
+
+  test('courseEndTarget 对临时课程同样生效', () => {
+    const temp = course({ weekday: [], date: '2026-11-30', end: '20:00' });
+    const now = new Date(2026, 10, 30, 19, 0, 0).getTime();
+    expect(courseEndTarget(temp, now)).toBe(new Date(2026, 10, 30, 20, 0, 0).getTime());
   });
 });
 

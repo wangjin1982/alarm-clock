@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { WeatherSummary } from './details/WeatherDetail';
+import { lunarLine } from '../utils/lunar';
 
 const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -17,12 +17,7 @@ function formatDate(date: Date) {
   return `${month}月${day}日 星期${weekday}`;
 }
 
-interface DigitalClockProps {
-  /** 识别到城市天气时展示在日期下方，由天气卡片上报 */
-  weatherSummary?: WeatherSummary | null;
-}
-
-export function DigitalClock({ weatherSummary }: DigitalClockProps) {
+export function DigitalClock() {
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -43,11 +38,9 @@ export function DigitalClock({ weatherSummary }: DigitalClockProps) {
         </div>
         <div className="min-w-0 pb-0.5 text-right">
           <div className="text-xs text-slate-400">{formatDate(now)}</div>
-          {weatherSummary && (
-            <div className="mt-1 max-w-[9.5rem] truncate text-[11px] text-slate-500">
-              {weatherSummary.icon} {weatherSummary.temperature}° {weatherSummary.city}
-            </div>
-          )}
+          <div className="mt-1 max-w-[9.5rem] truncate text-[11px] text-slate-500">
+            {lunarLine(now)}
+          </div>
         </div>
       </div>
     </div>

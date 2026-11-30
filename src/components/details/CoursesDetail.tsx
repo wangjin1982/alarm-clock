@@ -18,26 +18,38 @@ const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 interface FormState {
   editingId: string | null;
+  kind: 'weekly' | 'once';
   name: string;
   weekday: number[];
+  date: string;
   start: string;
   end: string;
   place: string;
 }
 
+function todayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}-${d.getDate().toString().padStart(2, '0')}`;
+}
+
 const EMPTY_FORM: FormState = {
   editingId: null,
+  kind: 'once',
   name: '',
-  weekday: [6],
-  start: '10:00',
-  end: '12:00',
+  weekday: [],
+  date: todayKey(),
+  start: '17:00',
+  end: '18:00',
   place: '',
 };
 
 const ERROR_LABELS: Record<string, string> = {
+  // 保留编码顺序
+
   name: '请填写课程名称',
   weekday: '请选择上课日',
   timeFormat: '时间格式应为 HH:MM',
+  dateFormat: '请选择上课日期',
   endBeforeStart: '结束时间需晚于开始时间',
 };
 
@@ -64,7 +76,8 @@ export function CoursesDetail({ courses, add, update, remove, onStartCountdown }
   const submit = () => {
     const input = {
       name: form.name,
-      weekday: form.weekday,
+      weekday: form.kind === 'weekly' ? form.weekday : [],
+      date: form.kind === 'once' ? form.date : undefined,
       start: form.start,
       end: form.end,
       place: form.place.trim(),
@@ -82,8 +95,10 @@ export function CoursesDetail({ courses, add, update, remove, onStartCountdown }
   const startEdit = (course: Course) => {
     setForm({
       editingId: course.id,
+      kind: course.date ? 'once' : 'weekly',
       name: course.name,
-      weekday: [...course.weekday],
+      weekday: course.date ? [] : [...course.weekday],
+      date: course.date ?? todayKey(),
       start: course.start,
       end: course.end,
       place: course.place ?? '',
@@ -183,7 +198,15 @@ export function CoursesDetail({ courses, add, update, remove, onStartCountdown }
               className="w-full rounded-lg bg-white/10 px-3 py-2 text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-tomato/50"
             />
             <div className="flex gap-1">
-              {WEEKDAY_LABELS.map((label, wd) => (
+              <button
+                onClick={() => setForm(p => ({ ...p, kind: p.kind === 'weekly' ? 'once' : 'weekly', weekday: p.kind === 'weekly' ? [] : p.weekday, date: p.kind === 'weekly' ? todayKey() : p.date }))}
+                className={`mr-1 rounded-lg px-3 py-1.5 text-xs transition-colors ${
+                  form.kind === 'once' ? 'bg-tomato/25 text-tomato' : 'bg-white/10 text-slate-400'
+                }`}
+              >
+                {form.kind === 'once' ? '单次 · 选日期' : '每周 · 选星期'}
+              </button>
+              {form.kind === 'weekly' && WEEKDAY_LABELS.map((label, wd) => (
                 <button
                   key={wd}
                   onClick={() => toggleWeekday(wd)}
@@ -197,6 +220,17 @@ export function CoursesDetail({ courses, add, update, remove, onStartCountdown }
                 </button>
               ))}
             </div>
+            {form.kind === 'once' && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">日期</span>
+                <input
+                  type="date"
+                  value={form.date}
+                  onChange={e => setForm(prev => ({ ...prev, date: e.target.value }))}
+                  className="flex-1 rounded-lg bg-white/10 px-2 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-tomato/50"
+                />
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <input
                 type="time"

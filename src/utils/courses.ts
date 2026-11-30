@@ -4,16 +4,19 @@
 export interface Course {
   id: string;
   name: string;
-  /** 上课日（周几，Date.getDay() 口径：0=周日…6=周六），可多选 */
+  /** 周期课程：上课日（周几，Date.getDay() 口径 0=周日…6=周六），可多选 */
   weekday: number[];
   /** "HH:MM" 24 小时制 */
   start: string;
   end: string;
   place?: string;
   note?: string;
+  /** 临时课程（单次）："YYYY-MM-DD"；设置后按日期匹配，weekday 忽略 */
+  date?: string;
 }
 
 const HHMM_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export function toMinutes(hhmm: string): number | null {
   const match = HHMM_PATTERN.exec(hhmm);
@@ -24,7 +27,7 @@ export function toMinutes(hhmm: string): number | null {
   return Number(match[1]) * 60 + Number(match[2]);
 }
 
-/** 返回错误编码列表；空数组 = 合法。编码：name / weekday / timeFormat / endBeforeStart */
+/** 返回错误编码列表；空数组 = 合法。编码：name / weekday / timeFormat / endBeforeStart / dateFormat */
 export function validateCourse(course: Omit<Course, 'id'>): string[] {
   const errors: string[] = [];
 
@@ -32,8 +35,13 @@ export function validateCourse(course: Omit<Course, 'id'>): string[] {
     errors.push('name');
   }
 
-  if (!Array.isArray(course.weekday) || course.weekday.length === 0) {
-    errors.push('weekday');
+  const periodic = Array.isArray(course.weekday) && course.weekday.length > 0;
+
+  if (!periodic) {
+    // 临时课程模式：必须提供合法日期
+    if (!course.date || !DATE_PATTERN.test(course.date.trim())) {
+      errors.push('dateFormat');
+    }
   }
 
   const startMin = toMinutes(course.start);
@@ -48,6 +56,10 @@ export function validateCourse(course: Omit<Course, 'id'>): string[] {
 }
 
 export function matchToday(course: Course, date: Date): boolean {
+  if (course.date) {
+    const key = `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, '0')}-${date.getDate().toString().padStart(2, '0')}`;
+    return course.date === key;
+  }
   return course.weekday.includes(date.getDay());
 }
 
