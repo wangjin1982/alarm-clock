@@ -5,7 +5,7 @@ param()
 
 $ErrorActionPreference = 'Stop'
 
-$AppName = '桌面闹钟'
+$AppName = '滴答滴'
 # 版本号以 src-tauri/tauri.conf.json 为唯一来源，避免硬编码漏更
 $ConfText = Get-Content -Raw 'src-tauri/tauri.conf.json'
 $AppVersion = [regex]::Match($ConfText, '"version"\s*:\s*"([^"]+)"').Groups[1].Value
@@ -33,6 +33,11 @@ Write-Host "✅ Rust: $(rustc --version)"
 Write-Host ''
 Write-Host '🧹 清理旧产物...'
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue 'dist', 'src-tauri/target', $ReleaseDir
+
+Write-Host '📦 打包网易云本地服务资源...'
+New-Item -ItemType Directory -Force -Path 'src-tauri/resources/server' | Out-Null
+Copy-Item 'server/index.js' 'src-tauri/resources/server/' -Force
+Copy-Item -Recurse -Force 'server/node_modules' 'src-tauri/resources/server/node_modules'
 
 Write-Host ''
 Write-Host '📦 安装依赖...'

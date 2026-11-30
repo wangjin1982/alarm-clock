@@ -437,7 +437,7 @@ fn request_system_location() -> Result<SystemLocationPayload, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .manage(PomodoroScheduler::default())
         .manage(CountdownScheduler::default())
         .invoke_handler(tauri::generate_handler![
@@ -447,16 +447,78 @@ pub fn run() {
             cancel_countdown_phase,
             request_system_location
         ])
-        .setup(|_app| {
+        .setup(|app| {
             #[cfg(target_os = "macos")]
             {
-                if let Some(window) = _app.get_webview_window("main") {
-                    window.set_title("桌面闹钟").ok();
+                if let Some(window) = app.get_webview_window("main") {
+                    window.set_title("滴答滴").ok();
                 }
             }
 
+            // 网易云完整版：随应用拉起本地 API 服务（安装包内打包的 server/ 资源）
+            #[cfg(target_os = "windows")]
+            spawn_netease_server(app.handle().clone());
+
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("error while running tauri application");
+
+    app.run(|_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            kill_netease_server();
+        }
+    });
 }
+
+// ── 网易云完整版本地服务（Windows；安装版从资源目录拉起，dev 模式由 启动工作台.bat 负责）──
+
+#[cfg(target_os = "windows")]
+static NETEASE_CHILD: std::sync::Mutex<Option<std::process::Child>> = std::sync::Mutex::new(None);
+
+#[cfg(target_os = "windows")]
+fn spawn_netease_server(app: tauri::AppHandle) {
+    use std::os::windows::process::CommandExt;
+    use tauri::Manager;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let dir = match app.path().resource_dir() {
+        Ok(d) => d.join("resources").join("server"),
+        Err(_) => return,
+    };
+
+    // dev 模式没有打包资源，交给 启动工作台.bat 处理
+    if !dir.join("index.js").exists() {
+        return;
+    }
+
+    match std::process::Command::new("node")
+        .arg("index.js")
+        .current_dir(&dir)
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+    {
+        Ok(child) => {
+            if let Ok(mut guard) = NETEASE_CHILD.lock() {
+                *guard = Some(child);
+            }
+        }
+        Err(_) => {
+            // 无 node 环境：前端「网易云账号」页已有未启动提示
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn kill_netease_server() {
+    if let Ok(mut guard) = NETEASE_CHILD.lock() {
+        if let Some(mut child) = guard.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn kill_netease_server() {}
