@@ -1,11 +1,13 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import {
   Disc3,
   FolderOpen,
+  LogOut,
   MicVocal,
   Music2,
   Pause,
   Play,
+  QrCode,
   SkipBack,
   SkipForward,
   Volume2,
@@ -14,7 +16,8 @@ import { currentLineIndex } from '../utils/lrc';
 import { useMusic, type MusicProvider, type MusicSkin } from '../hooks/useMusic';
 
 // FR-7 音乐区（右侧大区域版）：独立于左侧工作卡列，占满剩余宽度。
-// 三皮肤（黑胶/歌词/进度条）在大舞台上展示；载体单例在 useMusic 模块层，换肤不打断播放。
+// 三源：网易云歌单外链 / 本地文件 / 网易云账号（扫码登录完整版，M3-2）。
+// 载体单例在 useMusic 模块层，换皮肤/换源不打断播放。
 
 interface MusicPaneProps {
   className?: string;
@@ -29,6 +32,7 @@ const SKINS: Array<{ id: MusicSkin; name: string }> = [
 const PROVIDERS: Array<{ id: MusicProvider; name: string }> = [
   { id: 'iframe', name: '网易云歌单' },
   { id: 'local', name: '本地音乐' },
+  { id: 'netease', name: '网易云账号' },
 ];
 
 function fmtTime(t: number): string {
@@ -78,24 +82,30 @@ export function MusicPane({ className = '' }: MusicPaneProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { provider, skin, playlistId, volume } = music.settings;
 
-  const lyricLines = music.current?.lyrics ?? [];
-  const lineIdx = provider === 'local' ? currentLineIndex(lyricLines, music.currentTime) : -1;
+  // 歌词：本地=文件配对 lrc；网易云=接口 lrc；外链=不支持
+  const lyricLines = provider === 'local'
+    ? (music.current?.lyrics ?? [])
+    : provider === 'netease'
+      ? music.neteaseLyrics
+      : [];
+  const lineIdx = provider !== 'iframe' ? currentLineIndex(lyricLines, music.currentTime) : -1;
   const currentText = lineIdx >= 0 ? lyricLines[lineIdx].text : (music.current?.name ?? '——');
   const spinning = provider === 'iframe' ? true : music.playing;
-  const trackLabel = music.current?.name.slice(0, 8) ?? 'Jinger';
-
-  // 切到外链歌单源时停掉本地声源，防止两路同时响
-  useEffect(() => {
-    if (provider === 'iframe') {
-      music.pauseLocal();
-    }
-  }, [provider, music]);
+  const trackLabel = music.current?.name.slice(0, 8) ?? '滴答滴';
+  const currentName = provider === 'netease'
+    ? (music.current?.name ?? '未播放')
+    : (music.current?.name ?? '未播放');
 
   const summary = provider === 'iframe'
     ? (playlistId ? '歌单播放中' : '未配置歌单')
-    : music.current
-      ? (music.playing ? '播放中' : '已暂停')
-      : '未选择音乐';
+    : provider === 'local'
+      ? (music.current ? (music.playing ? '播放中' : '已暂停') : '未选择音乐')
+      : (music.neteaseUser
+        ? `${music.neteaseUser.nickname}${music.playing ? ' · 播放中' : ''}`
+        : '未登录');
+
+  const hasControls = provider !== 'iframe'
+    && (provider === 'local' ? music.tracks.length > 0 : music.neteaseTracks.length > 0);
 
   return (
     <div className={`glass-panel flex min-w-0 flex-1 flex-col p-5 ${className}`}>
@@ -140,14 +150,16 @@ export function MusicPane({ className = '' }: MusicPaneProps) {
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center py-4">
         {skin === 'vinyl' && (
           <div className="flex flex-col items-center">
-            <Vinyl spinning={spinning} label={provider === 'iframe' ? 'Jinger' : trackLabel} />
+            <Vinyl spinning={spinning} label={provider === 'iframe' ? '滴答滴' : trackLabel} />
             <p className="mt-3 text-lg text-slate-200">
-              {provider === 'iframe' ? '网易云歌单' : (music.current?.name ?? '未播放')}
+              {provider === 'iframe' ? '网易云歌单' : currentName}
             </p>
             <p className="mt-1 text-xs text-slate-500">
               {provider === 'local'
                 ? (music.playing ? '播放中 · 唱针压盘' : '已暂停 · 唱针抬起')
-                : '外链歌单播放中'}
+                : provider === 'netease'
+                  ? (music.playing ? '播放中 · 唱针压盘' : '已暂停 · 唱针抬起')
+                  : '外链歌单播放中'}
             </p>
           </div>
         )}
@@ -162,9 +174,9 @@ export function MusicPane({ className = '' }: MusicPaneProps) {
               {lineIdx >= 0 && lineIdx + 1 < lyricLines.length ? lyricLines[lineIdx + 1].text : ' '}
             </p>
             <p className="mt-4 text-[11px] text-slate-500">
-              {provider === 'local'
-                ? (lineIdx >= 0 ? `${fmtTime(music.currentTime)} / ${fmtTime(music.duration)}` : '等待歌词…（选文件时带同名 .lrc 自动配词）')
-                : '外链歌单不支持逐行歌词，请切「本地音乐」'}
+              {provider === 'iframe'
+                ? '外链歌单不支持逐行歌词，切「本地音乐」或「网易云账号」'
+                : (lineIdx >= 0 ? `${fmtTime(music.currentTime)} / ${fmtTime(music.duration)}` : '等待歌词…')}
             </p>
           </div>
         )}
@@ -173,13 +185,13 @@ export function MusicPane({ className = '' }: MusicPaneProps) {
           <div className="w-full max-w-md space-y-3 px-2">
             <div className="flex items-baseline justify-between">
               <span className="truncate text-base text-slate-200">
-                {provider === 'iframe' ? '网易云歌单' : (music.current?.name ?? '未播放')}
+                {provider === 'iframe' ? '网易云歌单' : currentName}
               </span>
               <span className="shrink-0 text-sm tabular-nums text-slate-500">
-                {provider === 'local' ? `${fmtTime(music.currentTime)} / ${fmtTime(music.duration)}` : '进度由外链渲染'}
+                {provider !== 'iframe' ? `${fmtTime(music.currentTime)} / ${fmtTime(music.duration)}` : '进度由外链渲染'}
               </span>
             </div>
-            {provider === 'local' ? (
+            {provider !== 'iframe' ? (
               <input
                 type="range"
                 min={0}
@@ -197,7 +209,7 @@ export function MusicPane({ className = '' }: MusicPaneProps) {
       </div>
 
       {/* 源内容区 */}
-      {provider === 'iframe' ? (
+      {provider === 'iframe' && (
         <div className="space-y-2">
           <input
             type="text"
@@ -219,12 +231,14 @@ export function MusicPane({ className = '' }: MusicPaneProps) {
             />
           ) : (
             <p className="rounded-xl bg-white/5 px-3 py-3 text-xs leading-relaxed text-slate-500">
-              打开网易云音乐网页版 → 复制歌单页网址里的数字 ID 粘贴到这里，即可嵌入官方外链播放器。
-              要进度/歌词联动，切到「本地音乐」，或配合 YesPlayMusic 使用。
+              打开网易云音乐网页版 → 复制歌单页网址里的数字 ID 粘贴到这里即可免登录播放；
+              要看真实进度/逐行歌词/VIP 歌曲，切到「网易云账号」扫码登录。
             </p>
           )}
         </div>
-      ) : (
+      )}
+
+      {provider === 'local' && (
         <div className="space-y-2">
           <input
             ref={fileInputRef}
@@ -266,8 +280,84 @@ export function MusicPane({ className = '' }: MusicPaneProps) {
         </div>
       )}
 
-      {/* 底部控制条（本地源；外链由官方播放器自带控制） */}
-      {provider === 'local' && music.tracks.length > 0 && (
+      {provider === 'netease' && (
+        <div className="space-y-2">
+          {!music.neteaseUser ? (
+            <div className="flex flex-col items-center gap-3 rounded-2xl bg-white/5 px-4 py-5">
+              <QrCode size={22} className="text-tomato" />
+              <p className="text-sm text-slate-300">用网易云音乐 APP 扫码，登录你自己的账号</p>
+              {music.qr?.img ? (
+                <img src={music.qr.img} alt="网易云登录二维码" className="h-40 w-40 rounded-lg bg-white p-1" />
+              ) : (
+                <button
+                  onClick={() => void music.startQrLogin()}
+                  className="rounded-lg bg-gradient-to-r from-tomato to-tomato-dark px-5 py-2.5 text-sm font-medium text-white shadow-lg transition-all hover:opacity-90 active:scale-95"
+                >
+                  {music.qr ? '重新获取二维码' : '生成登录二维码'}
+                </button>
+              )}
+              {music.qr && <p className="text-xs text-slate-400">{music.qr.message}</p>}
+              {music.neteaseNote && <p className="max-w-md text-center text-[11px] text-tomato">{music.neteaseNote}</p>}
+              <p className="max-w-sm text-center text-[11px] leading-relaxed text-slate-500">
+                登录经本地小服务完成，cookie 只存在本机浏览器（仅个人自用）。
+                VIP 歌曲需你的账号本身有 VIP；版权受限的歌会提示跳过。
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between rounded-xl bg-white/5 px-3 py-2.5">
+                <p className="truncate text-sm">👋 {music.neteaseUser.nickname} 的网易云</p>
+                <button
+                  onClick={music.logoutNetease}
+                  className="flex shrink-0 items-center gap-1 rounded-lg bg-white/10 px-3 py-1.5 text-xs text-slate-300 transition-colors hover:bg-white/20"
+                >
+                  <LogOut size={12} />
+                  退出登录
+                </button>
+              </div>
+              <select
+                value=""
+                onChange={e => {
+                  const id = Number(e.target.value);
+                  if (id) {
+                    void music.openNeteasePlaylist(id);
+                  }
+                }}
+                className="w-full rounded-lg bg-white/10 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-tomato/50"
+              >
+                <option value="">选择歌单打开（我的歌单）</option>
+                {music.neteasePlaylists.map(p => (
+                  <option key={p.id} value={p.id}>{p.name}（{p.count} 首）</option>
+                ))}
+              </select>
+              {music.neteaseTracks.length > 0 && (
+                <div className="max-h-36 space-y-0.5 overflow-y-auto">
+                  {music.neteaseTracks.map((track, i) => (
+                    <button
+                      key={`${track.id}-${i}`}
+                      onClick={() => music.neteaseSelect(i)}
+                      className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
+                        i === music.neteaseIndex ? 'bg-tomato/15 text-tomato' : 'text-slate-300 hover:bg-white/5'
+                      }`}
+                    >
+                      <Music2 size={13} className="shrink-0" />
+                      <span className="truncate">{track.name}</span>
+                      <span className="ml-auto shrink-0 truncate text-[11px] text-slate-500">{track.artist}</span>
+                      {!track.free && (
+                        <span className="shrink-0 rounded bg-amber-500/20 px-1 text-[10px] text-amber-300">VIP</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {music.neteaseNote && <p className="text-[11px] text-tomato">{music.neteaseNote}</p>}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 底部控制条（本地 + 网易云账号；外链由官方播放器自带控制） */}
+      {hasControls && (
         <div className="mt-3 flex items-center gap-3 border-t border-white/10 pt-3">
           <button onClick={music.prev} className="rounded-lg bg-white/10 p-2.5 text-slate-300 transition-colors hover:bg-white/20" title="上一首">
             <SkipBack size={17} />

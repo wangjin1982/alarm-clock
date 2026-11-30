@@ -490,6 +490,29 @@ function App() {
                   </button>
                 </div>
               </div>
+
+              {/* 步行路线完整版（FR-5）：高德 Key */}
+              <div className="space-y-2">
+                <label className="text-sm text-slate-300">高德 Key（步行路线站内地图）</label>
+                <input
+                  type="text"
+                  value={settings.amapKey}
+                  onChange={e => updateSetting('amapKey', e.target.value.trim())}
+                  placeholder="Web端(JS API) 的 Key"
+                  className="w-full px-3 py-2 bg-white/10 rounded-lg text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-tomato/50"
+                />
+                <input
+                  type="text"
+                  value={settings.amapSecurityCode}
+                  onChange={e => updateSetting('amapSecurityCode', e.target.value.trim())}
+                  placeholder="对应的安全密钥 securityJsCode"
+                  className="w-full px-3 py-2 bg-white/10 rounded-lg text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-tomato/50"
+                />
+                <p className="text-xs text-slate-500">
+                  lbs.amap.com → 控制台 → 应用管理 → 创建应用 → 添加 Key（平台选 Web端 JS API）。
+                  两个值填好后，路线区自动升级为站内地图。
+                </p>
+              </div>
               {/* 关于 */}
               <div className="pt-2 space-y-2">
                 <div className="flex items-center justify-between text-xs text-slate-500">

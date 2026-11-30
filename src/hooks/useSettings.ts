@@ -5,6 +5,9 @@ export interface Settings {
   notifications: boolean;
   soundEnabled: boolean;
   alwaysOnTop: boolean;
+  /** 高德 Web端(JS API) Key + 安全密钥：步行路线完整版（FR-5） */
+  amapKey: string;
+  amapSecurityCode: string;
 };
 
 const defaultSettings: Settings = {
@@ -12,6 +15,8 @@ const defaultSettings: Settings = {
   notifications: true,
   soundEnabled: true,
   alwaysOnTop: false,
+  amapKey: '',
+  amapSecurityCode: '',
 }
 
 export function useSettings() {
