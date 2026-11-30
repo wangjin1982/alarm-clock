@@ -64,27 +64,39 @@ function App() {
   // 收起用 display:none 而非卸载——外链歌单/本地音乐继续播放不受影响。
   const [rightOpen, setRightOpen] = useState(() => localStorage.getItem('jinger.rightopen') === '1');
 
-  const toggleRightOpen = useCallback(() => {
-    setRightOpen(prev => {
-      const next = !prev;
-      try {
-        localStorage.setItem('jinger.rightopen', next ? '1' : '0');
-      } catch {
-        // 存储不可用时仅本次会话生效
-      }
-      return next;
-    });
+  const persistRightOpen = useCallback((v: boolean) => {
+    try {
+      localStorage.setItem('jinger.rightopen', v ? '1' : '0');
+    } catch {
+      // 存储不可用时仅本次会话生效
+    }
   }, []);
 
+  const toggleRightOpen = useCallback(() => {
+    setRightOpen(prev => {
+      persistRightOpen(!prev);
+      return !prev;
+    });
+  }, [persistRightOpen]);
+
+  // 点击左列功能项：未选中 → 选中并展开；再点同一项 → 收起右侧（用户拍板 2026-11-30）
   const openFeature = useCallback((id: FeatureId) => {
+    if (id === activeFeature) {
+      setRightOpen(prev => {
+        persistRightOpen(!prev);
+        return !prev;
+      });
+      return;
+    }
     setActiveFeature(id);
     setRightOpen(true);
+    persistRightOpen(true);
     try {
       localStorage.setItem(ACTIVE_FEATURE_KEY, id);
     } catch {
       // 存储不可用时仅本次会话生效
     }
-  }, []);
+  }, [activeFeature, persistRightOpen]);
 
   const pomodoro = usePomodoro({
     soundEnabled: settings.soundEnabled,
