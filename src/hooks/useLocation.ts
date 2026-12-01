@@ -98,13 +98,44 @@ async function reverseGeocodeCity(lat: number, lon: number): Promise<string | nu
 }
 
 async function getCityByIP(): Promise<IpCityResult | null> {
+  // 主源：ipwho.is（坐标+城市+国家码）
+  const primary = await getCityByIpwho();
+  if (primary) {
+    return primary;
+  }
+
+  // 备源1：ip.useragentinfo.com（中国网络友好，城市中文直出）
+  const uaInfo = await getCityByUseragentinfo();
+  if (uaInfo) {
+    return uaInfo;
+  }
+
+  // 备源2：api.ip.sb/geoip（坐标+国家码；城市为英文 → 反查中文城市名）
+  const ipSb = await getCityByIpSb();
+  if (ipSb) {
+    if (ipSb.coordinates) {
+      const zh = await reverseGeocodeCity(ipSb.coordinates.lat, ipSb.coordinates.lon);
+      if (zh) {
+        return { ...ipSb, city: zh };
+      }
+    }
+    return ipSb;
+  }
+
+  return null;
+}
+
+function fetchWithTimeout(url: string, ms = 6000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  return fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } }).finally(
+    () => clearTimeout(timer),
+  );
+}
+
+async function getCityByIpwho(): Promise<IpCityResult | null> {
   try {
-    const response = await fetch('https://ipwho.is/', {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-      },
-    });
+    const response = await fetchWithTimeout('https://ipwho.is/');
 
     if (!response.ok) {
       throw new Error('Failed to get location');
@@ -128,6 +159,64 @@ async function getCityByIP(): Promise<IpCityResult | null> {
 
     return {
       city: cityMap[data.city] || data.city,
+      coordinates,
+      countryCode: data.country_code ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// 备源1：国内接口（浏览器自带 UA 才放行；返回英文城市+坐标 → 反查中文城市名）
+async function getCityByUseragentinfo(): Promise<IpCityResult | null> {
+  try {
+    const response = await fetchWithTimeout('https://ip.useragentinfo.com/json');
+    if (!response.ok) {
+      return null;
+    }
+    const data = await response.json() as {
+      city?: string;
+      latitude?: number;
+      longitude?: number;
+    };
+    const coordinates = typeof data.latitude === 'number' && typeof data.longitude === 'number'
+      ? { lat: data.latitude, lon: data.longitude }
+      : null;
+    if (!coordinates) {
+      return null;
+    }
+    const zh = await reverseGeocodeCity(coordinates.lat, coordinates.lon);
+    return {
+      city: zh || (data.city ? cityMap[data.city] || data.city : ''),
+      coordinates,
+      countryCode: 'CN',
+    };
+  } catch {
+    return null;
+  }
+}
+
+// 备源2：ip.sb geoip（坐标 + 国家码）
+async function getCityByIpSb(): Promise<IpCityResult | null> {
+  try {
+    const response = await fetchWithTimeout('https://api.ip.sb/geoip');
+    if (!response.ok) {
+      return null;
+    }
+    const data = await response.json() as {
+      country_code?: string;
+      city?: string;
+      latitude?: number;
+      longitude?: number;
+    };
+    if (data.country_code !== 'CN') {
+      return null;
+    }
+    const coordinates = typeof data.latitude === 'number' && typeof data.longitude === 'number'
+      ? { lat: data.latitude, lon: data.longitude }
+      : null;
+    return {
+      city: data.city ? cityMap[data.city] || data.city : '',
       coordinates,
       countryCode: data.country_code ?? null,
     };
