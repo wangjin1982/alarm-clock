@@ -524,6 +524,27 @@ function App() {
                 </p>
               </div>
 
+              {/* 网易云本地服务地址（平板等外设连 PC 的 3900 服务） */}
+              <div className="space-y-2">
+                <label className="text-sm text-slate-300">网易云服务地址（平板填 PC 的局域网地址）</label>
+                <input
+                  type="text"
+                  defaultValue={localStorage.getItem('jinger.netease.apiBase') || 'http://127.0.0.1:3900'}
+                  onBlur={e => {
+                    const v = e.target.value.trim().replace(/\/$/, '');
+                    try {
+                      if (v) { localStorage.setItem('jinger.netease.apiBase', v); } else { localStorage.removeItem('jinger.netease.apiBase'); }
+                    } catch {}
+                    location.reload();
+                  }}
+                  placeholder="http://127.0.0.1:3900"
+                  className="w-full px-3 py-2 bg-white/10 rounded-lg text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-tomato/50"
+                />
+                <p className="text-xs text-slate-500">
+                  电脑上保持默认即可；平板/APK 上填电脑的局域网地址（如 http://192.168.71.64:3900），并在电脑上保持网易云服务窗口开启。失焦后自动生效。
+                </p>
+              </div>
+
               {/* 周期课程（每周固定课表） */}
               <div className="space-y-2">
                 <label className="text-sm text-slate-300">周期课程（每周固定课表）</label>

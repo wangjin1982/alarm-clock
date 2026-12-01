@@ -37,7 +37,17 @@ export interface NeteaseUser {
 const SETTINGS_KEY = 'jinger.music';
 const NETEASE_COOKIE_KEY = 'jinger.netease.cookie';
 const NETEASE_USER_KEY = 'jinger.netease.user';
-const API = 'http://127.0.0.1:3900';
+const NETEASE_API_BASE_KEY = 'jinger.netease.apiBase';
+const DEFAULT_API_BASE = 'http://127.0.0.1:3900';
+
+/** 网易云本地服务地址：桌面默认本机 3900；平板等外设填 PC 的局域网地址（设置抽屉可改） */
+function apiBase(): string {
+  try {
+    return localStorage.getItem(NETEASE_API_BASE_KEY) || DEFAULT_API_BASE;
+  } catch {
+    return DEFAULT_API_BASE;
+  }
+}
 
 const DEFAULT_SETTINGS: MusicSettings = {
   provider: 'iframe',
@@ -82,7 +92,7 @@ function baseName(fileName: string): string {
 }
 
 async function napi<T>(path: string, cookie?: string): Promise<T> {
-  const res = await fetch(`${API}${path}`, { headers: cookie ? { 'x-napi-cookie': cookie } : {} });
+  const res = await fetch(`${apiBase()}${path}`, { headers: cookie ? { 'x-napi-cookie': cookie } : {} });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error || `本地服务返回 ${res.status}`);
