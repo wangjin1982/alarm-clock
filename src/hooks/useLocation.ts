@@ -286,39 +286,51 @@ function mapNativePermission(status: string): LocationPermission {
 
 async function getSystemLocation(): Promise<SystemLocationResult> {
   if (isTauri()) {
+    let nativeFailed = false;
     try {
       const result = await invoke<NativeLocationResult>('request_system_location');
       const permission = mapNativePermission(result.status);
 
       if (permission !== 'granted' || result.latitude == null || result.longitude == null) {
+        // 原生命令存在但不可用（拒绝授权/无坐标）→ 也落到 WebView 定位再试一次
+        nativeFailed = true;
+      } else {
         return {
-          city: null,
-          permission,
-          coordinates: null,
-          error: result.error ?? null,
+          city: result.city ?? null,
+          permission: 'granted',
+          coordinates: {
+            lat: result.latitude,
+            lon: result.longitude,
+            accuracy: result.accuracy ?? undefined,
+          },
+          error: null,
         };
       }
+    } catch {
+      // 安卓等平台没有原生定位命令 → 落到 WebView 定位（配合清单定位权限可用）
+      nativeFailed = true;
+    }
 
-      return {
-        city: result.city ?? null,
-        permission: 'granted',
-        coordinates: {
-          lat: result.latitude,
-          lon: result.longitude,
-          accuracy: result.accuracy ?? undefined,
-        },
-        error: null,
-      };
-    } catch (error) {
+    if (nativeFailed) {
+      const webviewResult = await getWebviewLocation();
+      if (webviewResult.coordinates) {
+        return webviewResult;
+      }
       return {
         city: null,
         permission: 'unsupported',
         coordinates: null,
-        error: error instanceof Error ? error.message : '系统定位不可用',
+        error: webviewResult.error ?? '系统定位不可用',
       };
     }
   }
 
+  // 非 Tauri（浏览器/WebView 环境）：直接走浏览器定位
+  return getWebviewLocation();
+}
+
+// WebView/浏览器定位（Tauri 原生命令不可用时统一走这里；硬超时防挂起）
+async function getWebviewLocation(): Promise<SystemLocationResult> {
   if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
     return {
       city: null,
@@ -358,8 +370,7 @@ async function getSystemLocation(): Promise<SystemLocationResult> {
     );
   });
 
-  // 部分环境（如内嵌 WebView）授权弹窗未决时 timeout 不生效，会无限挂起，
-  // 这里加硬超时强制降级，避免堵死 IP 定位兜底
+  // 部分环境授权弹窗未决时 timeout 不生效，会无限挂起，加硬超时强制降级
   const hardTimeout = new Promise<SystemLocationResult>(resolve => {
     window.setTimeout(() => resolve({
       city: null,
