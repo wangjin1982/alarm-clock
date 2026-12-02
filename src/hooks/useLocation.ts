@@ -536,13 +536,23 @@ export function useLocation() {
 
     if (systemLocation.coordinates) {
       // 系统定位只给经纬度 → 反查真实城市名：
-      // BigDataCloud（海外）→ pconline（国内直出省市，坐标仍用系统精确定位）→ IP 城市 → "当前位置"
+      // BigDataCloud（海外，部分网络 DNS 被污染）→ pconline（国内直出省市，坐标仍用系统精确定位）→ IP 城市 → "当前位置"
       let city = systemLocation.city;
       if (!city) {
         city = await reverseGeocodeCity(
           systemLocation.coordinates.lat,
           systemLocation.coordinates.lon,
         );
+      }
+      if (!city && isTauri()) {
+        // pad/APK：Rust 命令直连国内接口（无 CORS/DNS 污染问题）
+        try {
+          const raw = await invoke<string>('ip_city');
+          const data = JSON.parse(raw) as { city?: string; pro?: string };
+          city = data.city || (data.pro ? data.pro.replace(/省$/, '') : '') || null;
+        } catch {
+          // 继续后面的降级
+        }
       }
       if (!city) {
         const pcon = await getCityByPconline();

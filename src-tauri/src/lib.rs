@@ -435,6 +435,18 @@ fn request_system_location() -> Result<SystemLocationPayload, String> {
     }
 }
 
+// pad/安卓：Rust 侧直连国内 IP 接口拿省市（绕过 WebView 的 CORS 与 DNS 污染限制）
+#[tauri::command]
+async fn ip_city() -> Result<String, String> {
+    let text = reqwest::get("https://whois.pconline.com.cn/ipJson.jsp?json=true")
+        .await
+        .map_err(|e| e.to_string())?
+        .text()
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(text)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -446,7 +458,8 @@ pub fn run() {
             cancel_pomodoro_phase,
             schedule_countdown_phase,
             cancel_countdown_phase,
-            request_system_location
+            request_system_location,
+            ip_city
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]

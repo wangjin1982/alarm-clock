@@ -40,8 +40,8 @@
             {
               "identifier": "http:default",
               "allow": [
-                { "url": "https://**" },
-                { "url": "http://**" }
+                { "url": "https://*/*" },
+                { "url": "http://*/*" }
               ]
             },
             "core:window:allow-start-dragging",
