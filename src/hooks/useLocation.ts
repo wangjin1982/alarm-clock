@@ -535,13 +535,23 @@ export function useLocation() {
     const ipCityTrusted = ipResult?.countryCode === 'CN';
 
     if (systemLocation.coordinates) {
-      // 系统定位只给经纬度 → 反查真实城市名（失败再退 IP 城市 / "当前位置"）
-      const reverseCity = systemLocation.city ?? await reverseGeocodeCity(
-        systemLocation.coordinates.lat,
-        systemLocation.coordinates.lon,
-      );
+      // 系统定位只给经纬度 → 反查真实城市名：
+      // BigDataCloud（海外）→ pconline（国内直出省市，坐标仍用系统精确定位）→ IP 城市 → "当前位置"
+      let city = systemLocation.city;
+      if (!city) {
+        city = await reverseGeocodeCity(
+          systemLocation.coordinates.lat,
+          systemLocation.coordinates.lon,
+        );
+      }
+      if (!city) {
+        const pcon = await getCityByPconline();
+        if (pcon?.city) {
+          city = pcon.city;
+        }
+      }
       setLocation({
-        city: reverseCity ?? (ipCityTrusted ? ipCity : null) ?? '当前位置',
+        city: city ?? (ipCityTrusted ? ipCity : null) ?? '当前位置',
         coordinates: systemLocation.coordinates,
         loading: false,
         error: null,
