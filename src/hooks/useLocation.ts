@@ -97,11 +97,83 @@ async function reverseGeocodeCity(lat: number, lon: number): Promise<string | nu
   }
 }
 
+// IP 定位接口统一取文本：Tauri 环境走 Rust 通道（tauri-plugin-http，绕过 CORS 与部分 DNS 限制），
+// 浏览器/dev 环境走原生 fetch；charset 指定时按字节解码（pconline 返回 GBK）
+async function httpGetText(url: string, ms = 6000, charset?: 'utf-8' | 'gbk'): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    const tauri = isTauri();
+    const init = { signal: controller.signal, headers: { Accept: 'application/json' } };
+    const res = tauri ? await import('@tauri-apps/plugin-http').then(m => m.fetch(url, init)) : await fetch(url, init);
+    clearTimeout(timer);
+    if (!res.ok) {
+      return null;
+    }
+    if (charset) {
+      const buf = await res.arrayBuffer();
+      return new TextDecoder(charset).decode(buf);
+    }
+    return await res.text();
+  } catch {
+    clearTimeout(timer);
+    return null;
+  }
+}
+
+// 主源：pconline IP 接口（国内 CDN 无污染，返回 GBK 编码 JSON）
+// {ip, pro:"江苏省", city:"苏州市"|""(err:nocity=省级运营商IP), addr}
+async function getCityByPconline(): Promise<IpCityResult | null> {
+  try {
+    const text = await httpGetText('https://whois.pconline.com.cn/ipJson.jsp?json=true', 6000, 'gbk');
+    if (!text) {
+      return null;
+    }
+    const data = JSON.parse(text) as {
+      ip?: string;
+      pro?: string;
+      city?: string;
+      addr?: string;
+      err?: string;
+    };
+    if (!data.ip) {
+      return null;
+    }
+
+    const city = data.city || (data.pro ? data.pro.replace(/省$/, '') : '');
+    const coordinates = await reverseGeocodeCityByOpenMeteo(city || data.pro || '');
+    return {
+      city: city || data.pro || '',
+      coordinates,
+      countryCode: 'CN',
+    };
+  } catch {
+    return null;
+  }
+}
+
+// 地名 → 坐标（Open-Meteo 地理编码，免费无 Key；供天气查询使用）
+async function reverseGeocodeCityByOpenMeteo(name: string): Promise<LocationCoordinates | null> {
+  try {
+    const res = await fetchWithTimeout(
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1&language=zh&format=json`,
+    );
+    if (!res.ok) {
+      return null;
+    }
+    const data = (await res.json()) as { results?: Array<{ latitude: number; longitude: number }> };
+    const hit = data.results?.[0];
+    return hit ? { lat: hit.latitude, lon: hit.longitude } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function getCityByIP(): Promise<IpCityResult | null> {
-  // 主源：ipwho.is（坐标+城市+国家码）
-  const primary = await getCityByIpwho();
-  if (primary) {
-    return primary;
+  // 主源：whois.pconline.com.cn（国内 CDN，pad/受限 DNS 网络下唯一稳定可达；GBK 编码）
+  const pconline = await getCityByPconline();
+  if (pconline) {
+    return pconline;
   }
 
   // 备源1：ip.useragentinfo.com（中国网络友好，城市中文直出）
@@ -110,7 +182,13 @@ async function getCityByIP(): Promise<IpCityResult | null> {
     return uaInfo;
   }
 
-  // 备源2：api.ip.sb/geoip（坐标+国家码；城市为英文 → 反查中文城市名）
+  // 备源2：ipwho.is（坐标+城市+国家码；海外源，部分国内 DNS 会被污染）
+  const primary = await getCityByIpwho();
+  if (primary) {
+    return primary;
+  }
+
+  // 备源3：api.ip.sb/geoip（坐标+国家码；城市为英文 → 反查中文城市名）
   const ipSb = await getCityByIpSb();
   if (ipSb) {
     if (ipSb.coordinates) {

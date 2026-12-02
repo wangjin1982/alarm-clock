@@ -438,6 +438,7 @@ fn request_system_location() -> Result<SystemLocationPayload, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_http::init())
         .manage(PomodoroScheduler::default())
         .manage(CountdownScheduler::default())
         .invoke_handler(tauri::generate_handler![

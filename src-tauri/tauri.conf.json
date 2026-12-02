@@ -37,6 +37,13 @@
           "windows": ["*"],
           "permissions": [
             "core:default",
+            {
+              "identifier": "http:default",
+              "allow": [
+                { "url": "https://**" },
+                { "url": "http://**" }
+              ]
+            },
             "core:window:allow-start-dragging",
             "core:window:allow-destroy",
             "core:window:allow-minimize",
