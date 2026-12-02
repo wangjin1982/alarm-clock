@@ -27,9 +27,10 @@ import { isTauri } from '@tauri-apps/api/core';
 // IA：左列=简约功能清单，右侧=所选功能的详情大面板（用户拍板 2026-11-30）
 type FeatureId = 'courses' | 'countdown' | 'pomodoro' | 'weather' | 'plan' | 'alarm' | 'music' | 'route';
 
-const FEATURE_IDS: FeatureId[] = ['weather', 'alarm', 'countdown', 'pomodoro', 'courses', 'plan', 'music', 'route'];
+// 平板（安卓 UA）精简模式：音乐区/查地图仅桌面显示（用户拍板 2026-12-02）
+const IS_PAD = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 
-const FEATURE_TABS: Array<{ id: FeatureId; label: string }> = [
+const ALL_FEATURES: Array<{ id: FeatureId; label: string }> = [
   { id: 'weather', label: '🌤 天气' },
   { id: 'alarm', label: '⏰ 闹钟' },
   { id: 'countdown', label: '⏳ 倒计时' },
@@ -39,6 +40,10 @@ const FEATURE_TABS: Array<{ id: FeatureId; label: string }> = [
   { id: 'music', label: '🎵 音乐区' },
   { id: 'route', label: '🗺 查地图' },
 ];
+const PAD_HIDDEN: FeatureId[] = ['music', 'route'];
+const FEATURE_LIST = ALL_FEATURES.filter(f => !(IS_PAD && PAD_HIDDEN.includes(f.id)));
+const FEATURE_IDS: FeatureId[] = FEATURE_LIST.map(f => f.id);
+const FEATURE_TABS = FEATURE_LIST;
 
 const ACTIVE_FEATURE_KEY = 'jinger.activefeature';
 
@@ -317,8 +322,8 @@ function App() {
           <FeatureRow icon={<Brain size={18} />} title="番茄钟" summary={pomodoroSummary} active={activeFeature === 'pomodoro'} onClick={() => openFeature('pomodoro')} />
           <FeatureRow icon={<CalendarDays size={18} />} title="课程表" summary={courseSummary} active={activeFeature === 'courses'} onClick={() => openFeature('courses')} />
           <FeatureRow icon={<ListTodo size={18} />} title="待办项" summary={planSummary} active={activeFeature === 'plan'} onClick={() => openFeature('plan')} />
-          <FeatureRow icon={<Disc3 size={18} />} title="音乐区" active={activeFeature === 'music'} onClick={() => openFeature('music')} />
-          <FeatureRow icon={<Footprints size={18} />} title="查地图" active={activeFeature === 'route'} onClick={() => openFeature('route')} />
+          {!IS_PAD && <FeatureRow icon={<Disc3 size={18} />} title="音乐区" active={activeFeature === 'music'} onClick={() => openFeature('music')} />}
+          {!IS_PAD && <FeatureRow icon={<Footprints size={18} />} title="查地图" active={activeFeature === 'route'} onClick={() => openFeature('route')} />}
         </div>
       </div>
 
