@@ -1,3 +1,9 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+
+/** 安卓原生环境（Tauri + Android UA）：Web Notification 在安卓 WebView 里不可用 */
+export const IS_ANDROID_NATIVE =
+  isTauri() && typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+
 export function playWebBeep(audio: HTMLAudioElement | null): void {
   if (!audio) {
     return;
@@ -7,12 +13,35 @@ export function playWebBeep(audio: HTMLAudioElement | null): void {
   audio.play().catch(() => undefined);
 }
 
+export function canWebNotify(): boolean {
+  return 'Notification' in window && Notification.permission === 'granted';
+}
+
 export function showWebNotification(title: string, body: string): void {
-  if (!('Notification' in window) || Notification.permission !== 'granted') {
+  if (!canWebNotify()) {
     return;
   }
 
   new Notification(title, { body, icon: '/favicon.svg' });
+}
+
+/** 按平台选通知通道：安卓走原生系统通知（横幅+可选语音），其余平台走 Web Notification */
+export function notifyViaBestChannel(
+  title: string,
+  body: string,
+  options: { speak?: string; sound?: boolean } = {},
+): void {
+  if (IS_ANDROID_NATIVE) {
+    void invoke('notify_now', {
+      title,
+      body,
+      speak: options.speak ?? '',
+      sound: options.sound ?? false,
+    }).catch(() => undefined);
+    return;
+  }
+
+  showWebNotification(title, body);
 }
 
 export function speakChinese(text: string, rate = 0.85, pitch = 0.9): void {

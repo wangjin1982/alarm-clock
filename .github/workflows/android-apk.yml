@@ -1,0 +1,80 @@
+name: android-apk
+
+# 为什么在云端打包:本机的腾讯管家会拦截 Rust 构建链里编译器/构建脚本的文件写入
+# (CLI 里报 PermissionDenied,手动跑同样的命令却正常),Linux runner 没有这个问题。
+
+on:
+  workflow_dispatch: # 手动触发(仓库 Actions 页面点 Run workflow)
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Rust (含 Android 目标)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Rust 编译缓存
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: 安装 SDK/NDK(与本机一致)
+        run: |
+          sdkmanager --install "platforms;android-36" "build-tools;35.0.0" "ndk;26.3.11579264"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          echo "NDK_PATH=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
+
+      # 用与本机相同的 debug 证书,保证能覆盖安装(pad 上已有的滴答滴不会被判成另一个应用)
+      - name: 还原签名证书
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+            echo "已还原证书: $(stat -c%s "$HOME/.android/debug.keystore") 字节"
+          else
+            echo "::warning::没有 ANDROID_DEBUG_KEYSTORE secret,将使用随机 debug 证书(可能无法覆盖安装)"
+          fi
+
+      - name: 安装依赖
+        run: npm install --no-audit --no-fund
+
+      - name: 构建 APK (arm64)
+        run: npm run tauri android build -- --apk --target aarch64
+
+      - name: 收集产物
+        run: |
+          mkdir -p out
+          find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" -exec cp {} out/ \;
+          ls -la out/
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: dida-arm64-apk
+          path: out/*.apk
+          retention-days: 30

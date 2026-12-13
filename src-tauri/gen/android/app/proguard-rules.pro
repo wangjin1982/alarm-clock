@@ -19,3 +19,11 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# 滴答滴到点提醒：JNI 按名反射调用 dida* 方法，防 R8 裁剪/改名
+-keep class com.alarmclock.desktop.DidaAlarmReceiver { *; }
+-keep class com.alarmclock.desktop.DidaAlarmScheduler { *; }
+-keep class com.alarmclock.desktop.DidaNotifier { *; }
+-keep class com.alarmclock.desktop.MainActivity {
+  public void dida*(...);
+}

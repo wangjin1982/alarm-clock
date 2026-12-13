@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { detectNewRainSegment, humanizeRain, type HourPoint } from '../utils/humanizeRain';
 import { weatherCodeMap } from '../utils/weatherCodes';
+import { canWebNotify, IS_ANDROID_NATIVE, notifyViaBestChannel } from '../utils/announcement';
+import { cancelNativeAlarm, computeNextAlarmTrigger, scheduleNativeAlarm } from '../utils/nativeAlert';
 
 export interface WeatherData {
   city: string;
@@ -75,7 +77,8 @@ function readCache(): WeatherCache | null {
 }
 
 export function pushRainNotification(hourly: HourPoint[], now: number): boolean {
-  if (!('Notification' in window) || Notification.permission !== 'granted') {
+  // 安卓走原生系统通知（WebView 的 Web Notification 不可用），其余平台要求已授权
+  if (!IS_ANDROID_NATIVE && !canWebNotify()) {
     return false;
   }
 
@@ -93,7 +96,7 @@ export function pushRainNotification(hourly: HourPoint[], now: number): boolean 
   }
 
   const line = humanizeRain(hourly, now);
-  new Notification('下雨提醒', { body: line, icon: '/favicon.svg' });
+  notifyViaBestChannel('下雨提醒', line);
   try {
     localStorage.setItem(RAIN_NOTIFIED_KEY, String(segmentStart));
   } catch {
@@ -102,7 +105,7 @@ export function pushRainNotification(hourly: HourPoint[], now: number): boolean 
   return true;
 }
 
-interface WeatherAlarm {
+export interface WeatherAlarm {
   id: string;
   hour: number;
   minute: number;
@@ -133,6 +136,9 @@ interface UseWeatherOptions {
   nickname?: string;
   notificationsEnabled?: boolean;
   soundEnabled?: boolean;
+  /** 外部受控的闹钟状态（App 统一管理并持久化）；不传则内部自理 */
+  alarms?: WeatherAlarm[];
+  setAlarms?: React.Dispatch<React.SetStateAction<WeatherAlarm[]>>;
 }
 
 const chineseCityPattern = /[\u4e00-\u9fff]/;
@@ -355,14 +361,20 @@ export function useWeather({
   nickname = '',
   notificationsEnabled = true,
   soundEnabled = true,
+  alarms: externalAlarms,
+  setAlarms: setExternalAlarms,
 }: UseWeatherOptions = {}) {
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [city, setCity] = useState(initialCity);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [alarms, setAlarms] = useState<WeatherAlarm[]>([
+
+  // 闹钟状态：由 App 传入时（受控）多面板共享同一份数据；未传时组件内部自理
+  const [internalAlarms, setInternalAlarms] = useState<WeatherAlarm[]>([
     { id: '1', hour: 8, minute: 0, enabled: false, triggeredToday: false },
   ]);
+  const alarms = externalAlarms ?? internalAlarms;
+  const setAlarms = setExternalAlarms ?? setInternalAlarms;
 
   const [hourlyRows, setHourlyRows] = useState<HourRow[]>([]);
   const [rainLine, setRainLine] = useState('');
@@ -514,15 +526,12 @@ export function useWeather({
       return;
     }
 
+    // 不再卡「秒===0」：后台被节流到每分钟一跳时秒数是随机的，卡整秒必漏；
+    // triggeredToday 去重已保证同一分钟只触发一次
     const checkAlarms = setInterval(() => {
       const now = new Date();
       const currentHour = now.getHours();
       const currentMinute = now.getMinutes();
-      const currentSecond = now.getSeconds();
-
-      if (currentSecond !== 0) {
-        return;
-      }
 
       alarms.forEach(alarm => {
         if (!alarm.enabled || alarm.triggeredToday) {
@@ -539,12 +548,11 @@ export function useWeather({
               speakWeather(data);
             }
 
-            if ('Notification' in window && Notification.permission === 'granted') {
-              new Notification('天气闹钟', {
-                body: `${data.city}今天${data.description}，${data.temperature}°C`,
-                icon: '/favicon.svg',
-              });
-            }
+            notifyViaBestChannel(
+              '天气闹钟',
+              `${data.city}今天${data.description}，${data.temperature}°C`,
+              { sound: false },
+            );
           });
 
           setAlarms(prev => prev.map(item =>
@@ -560,6 +568,31 @@ export function useWeather({
 
     return () => clearInterval(checkAlarms);
   }, [alarms, city, coordinates, fetchWeather, notificationsEnabled, soundEnabled, speakWeather]);
+
+  // 安卓原生：启用的闹钟交给系统 AlarmManager（切后台/进程被杀也准点提醒，响完原生自动续订明天）
+  useEffect(() => {
+    if (!IS_ANDROID_NATIVE) {
+      return;
+    }
+
+    const now = Date.now();
+    alarms.forEach(alarm => {
+      if (alarm.enabled) {
+        void scheduleNativeAlarm({
+          requestId: `alarm-${alarm.id}`,
+          triggerAtMs: computeNextAlarmTrigger(alarm.hour, alarm.minute, now),
+          kind: 'alarm',
+          title: '⏰ 滴答滴闹钟',
+          body: `${alarm.hour.toString().padStart(2, '0')}:${alarm.minute.toString().padStart(2, '0')} 时间到了`,
+          speak: `${nickname ? `${nickname}，` : ''}闹钟时间到了。`,
+          sound: true,
+          notify: true,
+        });
+      } else {
+        void cancelNativeAlarm(`alarm-${alarm.id}`);
+      }
+    });
+  }, [alarms, nickname]);
 
   return {
     weather,

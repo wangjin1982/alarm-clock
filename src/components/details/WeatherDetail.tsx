@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Cloud, MapPin, RefreshCw, Volume2, Loader2, LocateFixed, PenLine } from 'lucide-react';
-import { useWeather } from '../../hooks/useWeather';
+import { useWeather, type WeatherAlarm } from '../../hooks/useWeather';
 import { useLocation } from '../../hooks/useLocation';
 import { pickQuote } from '../../utils/quotes';
 import { getTodayKey } from '../../utils/date';
@@ -18,6 +18,11 @@ interface WeatherDetailProps {
   nickname: string;
   notificationsEnabled: boolean;
   soundEnabled: boolean;
+  amapKey?: string;
+  amapSecurityCode?: string;
+  /** App 统一管理的闹钟状态（与闹钟面板共享同一份） */
+  alarms?: WeatherAlarm[];
+  setAlarms?: React.Dispatch<React.SetStateAction<WeatherAlarm[]>>;
   /** 天气数据变化时上报摘要（供左列行展示），无数据时上报 null */
   onSummaryChange?: (summary: WeatherSummary | null) => void;
 }
@@ -28,9 +33,13 @@ export function WeatherDetail({
   nickname,
   notificationsEnabled,
   soundEnabled,
+  amapKey,
+  amapSecurityCode,
+  alarms,
+  setAlarms,
   onSummaryChange,
 }: WeatherDetailProps) {
-  const location = useLocation();
+  const location = useLocation({ amapKey, amapSecurityCode });
   const [cityInput, setCityInput] = useState('');
   const quote = pickQuote(getTodayKey());
   const { weather, loading, error, hourlyRows, rainLine, fromCache, updatedAt, fetchWeather, speakWeather } = useWeather({
@@ -39,6 +48,8 @@ export function WeatherDetail({
     nickname,
     notificationsEnabled,
     soundEnabled,
+    alarms,
+    setAlarms,
   });
 
   useEffect(() => {
@@ -191,7 +202,11 @@ export function WeatherDetail({
         )}
 
         {!location.loading && location.statusText && (
-          <p className={`text-xs ${location.source === 'system' ? 'text-emerald-400/90' : 'text-slate-500'}`}>
+          <p className={`text-xs ${
+            location.source === 'system'
+              ? (location.error ? 'text-amber-300' : 'text-emerald-400/90')
+              : 'text-slate-500'
+          }`}>
             {location.statusText}
           </p>
         )}

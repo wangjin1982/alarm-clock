@@ -18,11 +18,15 @@ import { JingerLogo } from './components/JingerLogo';
 import { useSettings } from './hooks/useSettings';
 import { usePomodoro } from './hooks/usePomodoro';
 import { usePlan } from './hooks/usePlan';
+import { useJingerTasks } from './hooks/useJingerTasks';
+import { useTaskAlarms } from './hooks/useTaskAlarms';
 import { useCourses } from './hooks/useCourses';
 import { useCountdown } from './hooks/useCountdown';
 import { courseEndTarget, matchToday, sortToday } from './utils/courses';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import type { WeatherAlarm } from './hooks/useWeather';
 
 // IA：左列=简约功能清单，右侧=所选功能的详情大面板（用户拍板 2026-11-30）
 type FeatureId = 'courses' | 'countdown' | 'pomodoro' | 'weather' | 'plan' | 'alarm' | 'music' | 'route';
@@ -46,6 +50,26 @@ const FEATURE_IDS: FeatureId[] = FEATURE_LIST.map(f => f.id);
 const FEATURE_TABS = FEATURE_LIST;
 
 const ACTIVE_FEATURE_KEY = 'jinger.activefeature';
+const ALARMS_KEY = 'jinger.alarms';
+
+// 闹钟由 App 统一管理：天气面板（到点播报）和闹钟面板共用同一份，并持久化
+function loadAlarms(): WeatherAlarm[] {
+  try {
+    const raw = localStorage.getItem(ALARMS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter(
+          (item): item is WeatherAlarm =>
+            item && typeof item.hour === 'number' && typeof item.minute === 'number',
+        );
+      }
+    }
+  } catch {
+    // 落到默认
+  }
+  return [{ id: '1', hour: 8, minute: 0, enabled: false, triggeredToday: false }];
+}
 
 // 皮肤已收敛为唯一「晨雾白」（见 index.css :root），不再提供主题切换
 function App() {
@@ -54,6 +78,9 @@ function App() {
   const runtimeLabel = useMemo(() => {
     if (!isTauriEnv) {
       return 'Web 浏览器';
+    }
+    if (IS_PAD) {
+      return 'Android 平板';
     }
     return /windows/i.test(navigator.userAgent) ? 'Windows 原生' : 'macOS 原生';
   }, [isTauriEnv]);
@@ -108,12 +135,205 @@ function App() {
     nickname: settings.nickname,
   });
   const plan = usePlan();
+  // Jinger 待办提到 App 层：这样一启动就排好到点提醒，不依赖是否打开待办页
+  const jingerTasks = useJingerTasks({ base: settings.jingerBase, apiKey: settings.jingerApiKey });
+  useTaskAlarms(jingerTasks.tasks);
   const courses = useCourses();
   const countdown = useCountdown({
     nickname: settings.nickname,
     notificationsEnabled: settings.notifications,
     soundEnabled: settings.soundEnabled,
   });
+
+  // 闹钟：App 级单一数据源（持久化；天气面板的到点检查与闹钟面板共享）
+  const [alarms, setAlarms] = useState<WeatherAlarm[]>(() => loadAlarms());
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ALARMS_KEY, JSON.stringify(alarms));
+    } catch {
+      // 存储不可用时仅本次会话生效
+    }
+  }, [alarms]);
+
+  const addAlarm = useCallback((hour: number, minute: number) => {
+    setAlarms(prev => [
+      ...prev,
+      { id: Date.now().toString(), hour, minute, enabled: true, triggeredToday: false },
+    ]);
+  }, []);
+
+  const removeAlarm = useCallback((id: string) => {
+    setAlarms(prev => prev.filter(alarm => alarm.id !== id));
+  }, []);
+
+  const toggleAlarm = useCallback((id: string) => {
+    setAlarms(prev => prev.map(alarm =>
+      alarm.id === id ? { ...alarm, enabled: !alarm.enabled } : alarm,
+    ));
+  }, []);
+
+  // 把工作台状态每秒同步给桌面小组件（%APPDATA%\DidaWorkspace\workspace-state.json），
+  // 让右下角组件能像主程序一样点清单切换面板、看到真实的倒计时/番茄钟/待办。
+  const workspaceStateRef = useRef({ alarms, countdown, pomodoro, plan });
+  useEffect(() => {
+    workspaceStateRef.current = { alarms, countdown, pomodoro, plan };
+  });
+
+  useEffect(() => {
+    if (!isTauriEnv) {
+      return;
+    }
+
+    let lastSynced = '';
+    let lastWriteAt = 0;
+    const sync = () => {
+      const current = workspaceStateRef.current;
+      const body = JSON.stringify({
+        alarms: current.alarms.map(a => ({ id: a.id, hour: a.hour, minute: a.minute, enabled: a.enabled })),
+        countdown: {
+          label: current.countdown.label,
+          formatted: current.countdown.formattedTime,
+          timeLeft: current.countdown.timeLeft,
+          isRunning: current.countdown.isRunning,
+          finished: current.countdown.finished,
+        },
+        pomodoro: {
+          mode: current.pomodoro.mode,
+          formatted: current.pomodoro.formattedTime,
+          isRunning: current.pomodoro.isRunning,
+          completedSessions: current.pomodoro.completedSessions,
+        },
+        plan: current.plan.plan.items.map(item => ({ id: item.id, text: item.text, done: item.done })),
+      });
+
+      // 内容没变也每 30 秒写一次心跳：桌面组件靠 updatedAt 判断主程序是否在跑
+      const unchanged = body === lastSynced;
+      if (unchanged && Date.now() - lastWriteAt < 30_000) {
+        return;
+      }
+      lastSynced = body;
+      lastWriteAt = Date.now();
+
+      const payload = JSON.stringify({
+        updatedAt: Date.now(),
+        ...JSON.parse(body),
+      });
+      invoke('save_workspace_state', { json: payload }).catch(() => undefined);
+    };
+
+    sync();
+    const timer = window.setInterval(sync, 1000);
+    return () => window.clearInterval(timer);
+  }, [isTauriEnv]);
+
+  // ── 桌面组件的反向命令通道 ──
+  // 组件把命令追加进 %APPDATA%\DidaWorkspace\commands.jsonl，Rust 侧轮询消费并
+  // 发 workspace://command 事件到这里；全部走既有的状态 setter，1 秒内状态回流组件。
+  const {
+    startWithDuration: countdownStart,
+    pause: countdownPause,
+    resume: countdownResume,
+    cancel: countdownCancel,
+    dismissFinished: countdownDismiss,
+  } = countdown;
+  const { start: pomodoroStart, pause: pomodoroPause, reset: pomodoroReset, skip: pomodoroSkip } = pomodoro;
+  const { add: planAdd, toggle: planToggle, remove: planRemove } = plan;
+
+  const applyWorkspaceCommand = useCallback((type: string, payload: Record<string, unknown>) => {
+    const num = (key: string) => Number(payload[key]);
+    const str = (key: string) => String(payload[key] ?? '');
+
+    switch (type) {
+      case 'alarm.add':
+        addAlarm(num('hour'), num('minute'));
+        break;
+      case 'alarm.toggle':
+        toggleAlarm(str('id'));
+        break;
+      case 'alarm.remove':
+        removeAlarm(str('id'));
+        break;
+      case 'countdown.start':
+        countdownStart(num('minutes'), str('label') || '下课');
+        break;
+      case 'countdown.pause':
+        countdownPause();
+        break;
+      case 'countdown.resume':
+        countdownResume();
+        break;
+      case 'countdown.cancel':
+        countdownCancel();
+        break;
+      case 'countdown.dismiss':
+        countdownDismiss();
+        break;
+      case 'pomodoro.start':
+        pomodoroStart();
+        break;
+      case 'pomodoro.pause':
+        pomodoroPause();
+        break;
+      case 'pomodoro.reset':
+        pomodoroReset();
+        break;
+      case 'pomodoro.skip':
+        pomodoroSkip();
+        break;
+      case 'plan.add':
+        planAdd(str('text'));
+        break;
+      case 'plan.toggle':
+        planToggle(str('id'));
+        break;
+      case 'plan.remove':
+        planRemove(str('id'));
+        break;
+      default:
+        console.warn('未知的桌面组件命令:', type);
+        break;
+    }
+  }, [
+    addAlarm,
+    toggleAlarm,
+    removeAlarm,
+    countdownStart,
+    countdownPause,
+    countdownResume,
+    countdownCancel,
+    countdownDismiss,
+    pomodoroStart,
+    pomodoroPause,
+    pomodoroReset,
+    pomodoroSkip,
+    planAdd,
+    planToggle,
+    planRemove,
+  ]);
+
+  useEffect(() => {
+    if (!isTauriEnv) {
+      return;
+    }
+
+    let unlisten: (() => void) | undefined;
+
+    listen<string>('workspace://command', (event) => {
+      try {
+        const cmd = JSON.parse(event.payload) as { type: string; payload?: Record<string, unknown> };
+        applyWorkspaceCommand(cmd.type, cmd.payload ?? {});
+      } catch (error) {
+        console.error('桌面组件命令解析失败:', error);
+      }
+    }).then((dispose) => {
+      unlisten = dispose;
+    });
+
+    return () => {
+      unlisten?.();
+    };
+  }, [isTauriEnv, applyWorkspaceCommand]);
 
   // 番茄挂靠（FR-8）：每完成一轮专注，把 25 分钟累计到选中任务名下
   const prevSessionsRef = useRef(pomodoro.completedSessions);
@@ -251,9 +471,12 @@ function App() {
     ? `${weatherSummary.icon} ${weatherSummary.temperature}° ${weatherSummary.city}`
     : '定位中…';
   const planDone = plan.plan.items.filter(i => i.done).length;
-  const planSummary = plan.plan.items.length > 0
-    ? `${planDone}/${plan.plan.items.length} 完成`
-    : undefined;
+  // 侧边栏摘要优先显示 Jinger 云端待办数（配了才显示），否则显示本机清单完成度
+  const planSummary = jingerTasks.configured
+    ? (jingerTasks.tasks.length > 0 ? `${jingerTasks.tasks.length} 条待做` : '无待办')
+    : plan.plan.items.length > 0
+      ? `${planDone}/${plan.plan.items.length} 完成`
+      : undefined;
 
   if (!loaded) {
     return <div className="flex items-center justify-center h-full text-slate-400">加载中...</div>;
@@ -384,6 +607,10 @@ function App() {
                   nickname={settings.nickname}
                   notificationsEnabled={settings.notifications}
                   soundEnabled={settings.soundEnabled}
+                  amapKey={settings.amapKey}
+                  amapSecurityCode={settings.amapSecurityCode}
+                  alarms={alarms}
+                  setAlarms={setAlarms}
                   onSummaryChange={setWeatherSummary}
                 />
               )}
@@ -395,13 +622,15 @@ function App() {
                   onAdd={plan.add}
                   onToggle={plan.toggle}
                   onRemove={plan.remove}
+                  jinger={jingerTasks}
                 />
               )}
               {id === 'alarm' && (
                 <AlarmDetail
-                  nickname={settings.nickname}
-                  notificationsEnabled={settings.notifications}
-                  soundEnabled={settings.soundEnabled}
+                  alarms={alarms}
+                  addAlarm={addAlarm}
+                  removeAlarm={removeAlarm}
+                  toggleAlarm={toggleAlarm}
                 />
               )}
               {id === 'music' && <MusicPane />}
@@ -457,7 +686,7 @@ function App() {
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="text-sm">通知提醒</span>
-                    <p className="text-xs text-slate-500">番茄钟和闹钟结束时通知</p>
+                    <p className="text-xs text-slate-500">到点弹系统横幅{IS_PAD ? '（看视频时也能收到）' : ''}和语音</p>
                   </div>
                   <button 
                     onClick={() => toggleSetting('notifications')}
@@ -506,47 +735,50 @@ function App() {
                 </div>
               </div>
 
-              {/* 步行路线完整版（FR-5）：高德 Key */}
+              {/* 高德 Key：定位识别城市名（支持 Web端 JS API 与 Web服务 Key） */}
               <div className="space-y-2">
-                <label className="text-sm text-slate-300">高德 Key（步行路线站内地图）</label>
+                <label className="text-sm text-slate-300">
+                  高德 Key（定位城市名{IS_PAD ? '' : ' · 步行路线'}）
+                </label>
                 <input
                   type="text"
                   value={settings.amapKey}
                   onChange={e => updateSetting('amapKey', e.target.value.trim())}
-                  placeholder="Web端(JS API) 的 Key"
+                  placeholder="高德 Key（Web端 JS API 或 Web服务）"
                   className="w-full px-3 py-2 bg-white/10 rounded-lg text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-tomato/50"
                 />
                 <input
                   type="text"
                   value={settings.amapSecurityCode}
                   onChange={e => updateSetting('amapSecurityCode', e.target.value.trim())}
-                  placeholder="对应的安全密钥 securityJsCode"
+                  placeholder="安全密钥 securityJsCode（Web端 JS API 需填写）"
                   className="w-full px-3 py-2 bg-white/10 rounded-lg text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-tomato/50"
                 />
                 <p className="text-xs text-slate-500">
-                  lbs.amap.com → 控制台 → 应用管理 → 创建应用 → 添加 Key（平台选 Web端 JS API）。
-                  两个值填好后，路线区自动升级为站内地图。
+                  lbs.amap.com → 控制台 → 应用管理 → 创建应用 → 添加 Key（选 Web端 JS API 需填安全密钥，选 Web服务仅填 Key）。填好后定位自动识别当前城市名。
                 </p>
               </div>
 
-              {/* 网易云本地服务地址（平板等外设连 PC 的 3900 服务） */}
+              {/* Jinger 云端：待办项从这里读，点完成写回去 */}
               <div className="space-y-2">
-                <label className="text-sm text-slate-300">网易云服务地址（平板填 PC 的局域网地址）</label>
+                <label className="text-sm text-slate-300">Jinger 连接（待办项）</label>
                 <input
                   type="text"
-                  defaultValue={localStorage.getItem('jinger.netease.apiBase') || 'http://127.0.0.1:3900'}
-                  onBlur={e => {
-                    const v = e.target.value.trim().replace(/\/$/, '');
-                    try {
-                      if (v) { localStorage.setItem('jinger.netease.apiBase', v); } else { localStorage.removeItem('jinger.netease.apiBase'); }
-                    } catch {}
-                    location.reload();
-                  }}
-                  placeholder="http://127.0.0.1:3900"
+                  value={settings.jingerBase}
+                  onChange={e => updateSetting('jingerBase', e.target.value.trim())}
+                  placeholder="https://111.229.209.247:8005"
                   className="w-full px-3 py-2 bg-white/10 rounded-lg text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-tomato/50"
                 />
+                <input
+                  type="text"
+                  value={settings.jingerApiKey}
+                  onChange={e => updateSetting('jingerApiKey', e.target.value.trim())}
+                  placeholder="访问凭证（jinger_sk_… 开头）"
+                  className="w-full px-3 py-2 bg-white/10 rounded-lg text-sm font-mono placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-tomato/50"
+                />
                 <p className="text-xs text-slate-500">
-                  电脑上保持默认即可；平板/APK 上填电脑的局域网地址（如 http://192.168.71.64:3900），并在电脑上保持网易云服务窗口开启。失焦后自动生效。
+                  在 Jinger 网页版的「用户管理 → 平板 / 客户端凭证」里生成一把凭证填到这里。填好后「待办项 → 来自
+                  Jinger」会显示云端全部待办，点圈即完成并回写。
                 </p>
               </div>
 

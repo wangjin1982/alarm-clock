@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { reverseGeocodeWithAmap } from '../utils/amapGeocode';
 
 // 定位不可用（未授权/被代理污染/服务失败）时的兜底城市，带坐标可直接查天气
 const DEFAULT_CITY = '镇江';
@@ -125,7 +126,11 @@ async function httpGetText(url: string, ms = 6000, charset?: 'utf-8' | 'gbk'): P
 // {ip, pro:"江苏省", city:"苏州市"|""(err:nocity=省级运营商IP), addr}
 async function getCityByPconline(): Promise<IpCityResult | null> {
   try {
-    const text = await httpGetText('https://whois.pconline.com.cn/ipJson.jsp?json=true', 6000, 'gbk');
+    // Tauri 走 Rust plugin-http，用 http 明文避免部分安卓网络对 pconline https 握手干扰；浏览器仍走 https
+    const url = isTauri()
+      ? 'http://whois.pconline.com.cn/ipJson.jsp?json=true'
+      : 'https://whois.pconline.com.cn/ipJson.jsp?json=true';
+    const text = await httpGetText(url, 6000, 'gbk');
     if (!text) {
       return null;
     }
@@ -477,7 +482,12 @@ function getPermissionMessage(permission: LocationPermission, fallbackError: str
   return fallbackError;
 }
 
-export function useLocation() {
+export interface UseLocationOptions {
+  amapKey?: string;
+  amapSecurityCode?: string;
+}
+
+export function useLocation(options: UseLocationOptions = {}) {
   const manualCity = loadManualCity();
   const [location, setLocation] = useState<LocationData>({
     city: manualCity ?? DEFAULT_CITY,
@@ -488,6 +498,14 @@ export function useLocation() {
     source: manualCity ? 'manual' : 'default',
   });
   const requestIdRef = useRef(0);
+  const amapRef = useRef({
+    amapKey: options.amapKey ?? '',
+    amapSecurityCode: options.amapSecurityCode ?? '',
+  });
+  amapRef.current = {
+    amapKey: options.amapKey ?? '',
+    amapSecurityCode: options.amapSecurityCode ?? '',
+  };
 
   const updateCity = useCallback((city: string) => {
     const trimmed = city.trim().slice(0, 30);
@@ -536,8 +554,25 @@ export function useLocation() {
 
     if (systemLocation.coordinates) {
       // 系统定位只给经纬度 → 反查真实城市名：
-      // BigDataCloud（海外，部分网络 DNS 被污染）→ pconline（国内直出省市，坐标仍用系统精确定位）→ IP 城市 → "当前位置"
+      // 1. 已填高德 Key → 优先走高德逆地理（兼容 Web端 JS API 与 Web服务 Key）
+      // 2. BigDataCloud（海外免费）
+      // 3. Rust ip_city（http 直连 pconline 原始 GBK 字节）→ plugin-http pconline → IP 城市 → "当前位置"
       let city = systemLocation.city;
+      let amapError: string | null = null;
+      const { amapKey, amapSecurityCode } = amapRef.current;
+
+      if (!city && amapKey.trim()) {
+        const amapRes = await reverseGeocodeWithAmap(
+          systemLocation.coordinates.lat,
+          systemLocation.coordinates.lon,
+          amapKey,
+          amapSecurityCode,
+          httpGetText,
+        );
+        city = amapRes.city;
+        amapError = amapRes.error;
+      }
+
       if (!city) {
         city = await reverseGeocodeCity(
           systemLocation.coordinates.lat,
@@ -545,9 +580,10 @@ export function useLocation() {
         );
       }
       if (!city && isTauri()) {
-        // pad/APK：Rust 命令直连国内接口（无 CORS/DNS 污染问题）
+        // pad/APK：Rust 命令直连国内接口返回原始 GBK 字节（无 CORS/TLS 干扰/乱码问题）
         try {
-          const raw = await invoke<string>('ip_city');
+          const rawBytes = await invoke<number[]>('ip_city');
+          const raw = new TextDecoder('gbk').decode(new Uint8Array(rawBytes));
           const data = JSON.parse(raw) as { city?: string; pro?: string };
           city = data.city || (data.pro ? data.pro.replace(/省$/, '') : '') || null;
         } catch {
@@ -560,11 +596,15 @@ export function useLocation() {
           city = pcon.city;
         }
       }
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+      const resolvedCity = city ?? (ipCityTrusted ? ipCity : null);
       setLocation({
-        city: city ?? (ipCityTrusted ? ipCity : null) ?? '当前位置',
+        city: resolvedCity ?? '当前位置',
         coordinates: systemLocation.coordinates,
         loading: false,
-        error: null,
+        error: resolvedCity ? null : amapError,
         permission: 'granted',
         source: 'system',
       });
@@ -612,13 +652,52 @@ export function useLocation() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 用户在设置中补填/修正高德 Key 后，如果当前仍显示“当前位置”且已有系统坐标，自动用高德重查一次城市名
+  useEffect(() => {
+    const key = (options.amapKey ?? '').trim();
+    const scode = (options.amapSecurityCode ?? '').trim();
+    if (!key || location.source !== 'system' || !location.coordinates || location.city !== '当前位置') {
+      return;
+    }
+
+    let cancelled = false;
+    const coords = location.coordinates;
+    const timer = window.setTimeout(() => {
+      void reverseGeocodeWithAmap(coords.lat, coords.lon, key, scode, httpGetText).then(res => {
+        if (cancelled) {
+          return;
+        }
+        if (res.city) {
+          setLocation(prev =>
+            prev.source === 'system' && prev.city === '当前位置'
+              ? { ...prev, city: res.city!, error: null }
+              : prev,
+          );
+        } else if (res.error) {
+          setLocation(prev =>
+            prev.source === 'system' && prev.city === '当前位置'
+              ? { ...prev, error: res.error }
+              : prev,
+          );
+        }
+      });
+    }, 600);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [options.amapKey, options.amapSecurityCode, location.source, location.coordinates, location.city]);
+
   const statusText = useMemo(() => {
     if (location.loading) {
       return '正在请求系统定位权限...';
     }
 
     if (location.source === 'system') {
-      return '已开启系统定位，天气会自动跟随当前位置';
+      return location.error
+        ? `已开启系统定位，但城市名识别失败：${location.error}`
+        : '已开启系统定位，天气会自动跟随当前位置';
     }
 
     if (location.source === 'manual') {

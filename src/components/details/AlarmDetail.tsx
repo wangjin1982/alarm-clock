@@ -1,22 +1,17 @@
 import { useState } from 'react';
 import { BellRing, Clock3, Plus, Trash2 } from 'lucide-react';
-import { useWeather } from '../../hooks/useWeather';
+import type { WeatherAlarm } from '../../hooks/useWeather';
 
-// 闹钟详情（右侧大面板）：定时提醒列表 + 行内添加。闹钟状态自包含（useWeather 的闹钟切片）。
+// 闹钟详情（右侧大面板）：定时提醒列表 + 行内添加。闹钟状态由 App 统一管理（与天气面板共享）。
 
 interface AlarmDetailProps {
-  nickname: string;
-  notificationsEnabled: boolean;
-  soundEnabled: boolean;
+  alarms: WeatherAlarm[];
+  addAlarm: (hour: number, minute: number) => void;
+  removeAlarm: (id: string) => void;
+  toggleAlarm: (id: string) => void;
 }
 
-export function AlarmDetail({ nickname, notificationsEnabled, soundEnabled }: AlarmDetailProps) {
-  const { alarms, addAlarm, removeAlarm, toggleAlarm } = useWeather({
-    nickname,
-    notificationsEnabled,
-    soundEnabled,
-  });
-
+export function AlarmDetail({ alarms, addAlarm, removeAlarm, toggleAlarm }: AlarmDetailProps) {
   const [newHour, setNewHour] = useState(8);
   const [newMinute, setNewMinute] = useState(0);
   const enabledCount = alarms.filter(alarm => alarm.enabled).length;
