@@ -78,10 +78,26 @@ jobs:
       - name: 构建 APK (arm64)
         run: npm run tauri android build -- --apk --target aarch64
 
+      - name: 签名 APK
+        run: |
+          # Tauri 的 gradle 产出是 unsigned,用本机同一个 debug 证书签(保证能覆盖安装)
+          BT=$(ls -d "$ANDROID_HOME/build-tools/"*/ 2>/dev/null | sort -V | tail -1)
+          echo "build-tools: $BT"
+          UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name "*-unsigned.apk" | head -1)
+          echo "unsigned: $UNSIGNED"
+          mkdir -p out
+          if [ -n "$UNSIGNED" ]; then
+            "${BT}apksigner" sign \
+              --ks "$HOME/.android/debug.keystore" \
+              --ks-pass pass:android --key-pass pass:android \
+              --ks-key-alias androiddebugkey \
+              --out "out/dida-arm64-release.apk" "$UNSIGNED"
+            "${BT}apksigner" verify --print-certs "out/dida-arm64-release.apk" | head -3
+          fi
+
       - name: 收集产物
         run: |
-          mkdir -p out
-          find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" -exec cp {} out/ \;
+          find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" -exec cp {} out/ \; 2>/dev/null || true
           ls -la out/
 
       - name: 上传 APK
