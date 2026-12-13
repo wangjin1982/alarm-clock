@@ -38,14 +38,19 @@ jobs:
         with:
           workspaces: src-tauri -> target
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
+      # GitHub 的 ubuntu runner 预装了 Android SDK;不再用 setup-android action
+      # (它默认要装已废弃的 'tools' 包,会失败)
       - name: 安装 SDK/NDK(与本机一致)
         run: |
-          sdkmanager --install "platforms;android-36" "build-tools;35.0.0" "ndk;26.3.11579264"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
+          echo "sdkmanager: $SDKMANAGER"
+          "$SDKMANAGER" --version || true
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;35.0.0" "ndk;26.3.11579264" || \
+            "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "ndk;26.3.11579264"
+          ls "$ANDROID_HOME/ndk" || true
           echo "NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
-          echo "NDK_PATH=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
 
       # 用与本机相同的 debug 证书,保证能覆盖安装(pad 上已有的滴答滴不会被判成另一个应用)
       - name: 还原签名证书
