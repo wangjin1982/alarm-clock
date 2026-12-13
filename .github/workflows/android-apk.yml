@@ -78,22 +78,29 @@ jobs:
       - name: 构建 APK (arm64)
         run: npm run tauri android build -- --apk --target aarch64
 
+      # 用平板已装版本同一个正式证书签(scripts/dida-release.keystore,CN=Dida),
+      # 否则 INSTALL_FAILED_UPDATE_INCOMPATIBLE —— 只能卸载重装、数据会丢
       - name: 签名 APK
+        env:
+          KS_PASS: ${{ secrets.DIDA_KEYSTORE_PASSWORD }}
         run: |
-          # Tauri 的 gradle 产出是 unsigned,用本机同一个 debug 证书签(保证能覆盖安装)
-          BT=$(ls -d "$ANDROID_HOME/build-tools/"*/ 2>/dev/null | sort -V | tail -1)
-          echo "build-tools: $BT"
-          UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name "*-unsigned.apk" | head -1)
-          echo "unsigned: $UNSIGNED"
-          mkdir -p out
-          if [ -n "$UNSIGNED" ]; then
-            "${BT}apksigner" sign \
-              --ks "$HOME/.android/debug.keystore" \
-              --ks-pass pass:android --key-pass pass:android \
-              --ks-key-alias androiddebugkey \
-              --out "out/dida-arm64-release.apk" "$UNSIGNED"
-            "${BT}apksigner" verify --print-certs "out/dida-arm64-release.apk" | head -3
+          RELEASE_KS="scripts/dida-release.keystore"
+          if [ ! -f "$RELEASE_KS" ]; then
+            echo "::error::找不到 $RELEASE_KS"; exit 1
           fi
+          if [ -z "$KS_PASS" ]; then
+            echo "::error::缺少 secret DIDA_KEYSTORE_PASSWORD"; exit 1
+          fi
+          BT=$(ls -d "$ANDROID_HOME/build-tools/"*/ 2>/dev/null | sort -V | tail -1)
+          UNSIGNED=$(find src-tauri/gen/android/app/build/outputs/apk -name "*-unsigned.apk" | head -1)
+          echo "build-tools=$BT unsigned=$UNSIGNED"
+          mkdir -p out
+          "${BT}apksigner" sign \
+            --ks "$RELEASE_KS" \
+            --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
+            --ks-key-alias dida \
+            --out "out/dida-arm64-release.apk" "$UNSIGNED"
+          "${BT}apksigner" verify --print-certs "out/dida-arm64-release.apk" | head -4
 
       - name: 收集产物
         run: |
