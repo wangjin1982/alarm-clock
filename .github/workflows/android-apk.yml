@@ -65,6 +65,13 @@ jobs:
             echo "::warning::没有 ANDROID_DEBUG_KEYSTORE secret,将使用随机 debug 证书(可能无法覆盖安装)"
           fi
 
+      # tauri.conf 的 bundle.resources 里有个桌面版用的 resources/server(67MB,被 gitignore);
+      # 安卓用不到它,但 Tauri 构建会校验路径存在 → 建个占位目录让它过去
+      - name: 占位 resources(安卓不需要桌面版的本地服务)
+        run: |
+          mkdir -p src-tauri/resources/server
+          [ -f src-tauri/resources/server/index.js ] || echo "// placeholder for android build" > src-tauri/resources/server/index.js
+
       - name: 安装依赖
         run: npm install --no-audit --no-fund
 
